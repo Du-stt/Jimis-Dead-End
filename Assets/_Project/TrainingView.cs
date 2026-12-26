@@ -206,7 +206,12 @@ namespace Jimi
                 {
                     Vector2 point=ScreenPoint(target.Center+Vector2.up*(1.2f+age))/scale;
                     style.fontSize=28;
-                    Label(point.x-20,point.y,target.LastDamage+(target.Critical?" !":""));
+                    string damage=target.LastDamage+(target.Critical?" !":"");
+                    style.normal.textColor=Ink(Outline);
+                    Label(point.x-18,point.y+2,damage);
+                    style.normal.textColor=Color.white;
+                    Label(point.x-20,point.y,damage);
+                    style.normal.textColor=Ink(0xffefcf);
                     style.fontSize=17;
                 }
                 if(stats || shapes || help)

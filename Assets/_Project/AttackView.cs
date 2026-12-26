@@ -39,6 +39,8 @@ namespace Jimi
 
     public sealed partial class Training
     {
+        // Keep base attacks neutral so special effects can own their accent colors.
+        const int Outline=0x161616, Steel=0x929292, Silver=0xdadada, White=0xffffff;
         Texture2D spike;
 
         // A narrow, notched lance with a bright core and two trailing edges.
@@ -52,8 +54,8 @@ namespace Jimi
                 float edge=1-u-v;
                 Color color=Color.clear;
                 if(edge>=0 && u>.42f*(1-v))
-                    color=edge<.075f || u<.42f*(1-v)+.035f ? Ink(0x631f22) :
-                        edge<.18f ? Ink(0xff7020) : Ink(0xffdc55);
+                    color=edge<.075f || u<.42f*(1-v)+.035f ? Ink(Outline) :
+                        edge<.18f ? Ink(Steel) : Ink(Silver);
                 if(v<.085f*(1-u)+.018f) color=Color.white;
                 texture.SetPixel(x,y,color);
             }
@@ -72,17 +74,17 @@ namespace Jimi
         {
             Vector2 d=Katana.Dir(sword.Angle), n=new Vector2(-d.y,d.x);
             var tip=origin+d*length;
-            Line(origin+d*.12f,tip,Fade(0xff8535,.42f*strength),.22f);
+            Line(origin+d*.12f,tip,Fade(Outline,.42f*strength),.22f);
             for(int side=-1;side<=1;side+=2)
             {
                 Vector2 offset=n*(side*.105f*length);
-                Line(origin+offset+d*(.28f*length),origin+offset*.22f+d*(.89f*length),Fade(0xffdc72,strength),.035f);
+                Line(origin+offset+d*(.28f*length),origin+offset*.22f+d*(.89f*length),Fade(White,strength),.035f);
             }
             var matrix=GUI.matrix;
             var point=ScreenPoint(tip);
             GUIUtility.RotateAroundPivot(-sword.Angle,point);
             float size=length*Unit;
-            GUI.color=Fade(0xffffff,strength);
+            GUI.color=Fade(White,strength);
             GUI.DrawTexture(new Rect(point.x-size*.77f,point.y-size*.16f,size*.77f,size*.32f),spike);
             GUI.matrix=matrix;
             GUI.color=Color.white;
@@ -92,10 +94,10 @@ namespace Jimi
         {
             float end=sword.Blade(sword.To);
             float start=sword.Blade(Mathf.Max(0,sword.To-.82f*strength));
-            Arc(origin,length*.78f,start,end,Fade(0x2cd9fd,.32f*strength),length*.32f);
-            Arc(origin,length*.91f,start,end,Fade(0x43faff,.86f*strength),length*.13f);
-            Arc(origin,length*.98f,Mathf.Lerp(start,end,.22f),end,Fade(0xf4ffff,strength),length*.045f);
-            Arc(origin,length*.63f,Mathf.Lerp(start,end,.4f),end,Fade(0xc5ffff,strength),.038f);
+            Arc(origin,length*.78f,start,end,Fade(Outline,.62f*strength),length*.32f);
+            Arc(origin,length*.91f,start,end,Fade(Silver,.86f*strength),length*.13f);
+            Arc(origin,length*.98f,Mathf.Lerp(start,end,.22f),end,Fade(White,strength),length*.045f);
+            Arc(origin,length*.63f,Mathf.Lerp(start,end,.4f),end,Fade(White,strength),.038f);
         }
 
         void DrawPose(Vector2 origin,float face,AttackPose pose)
@@ -122,15 +124,15 @@ namespace Jimi
             Vector2 tip=origin+d*pose.Reach-forward*.42f*pose.Pull;
             if(pose.Trail>0 && pose.Slash) DrawSlash(origin,length,pose.Trail);
             Line(shoulder,grip,Ink(0x263552),.14f);
-            Line(grip,tip,Ink(0x20213a),.105f);
-            Line(grip,tip,Color.Lerp(Ink(0xbfe8f3),Ink(0xffce57),pose.Pull),.062f);
-            Line(grip-d*.15f,grip+d*.26f,Ink(0x372036),.085f);
+            Line(grip,tip,Ink(Outline),.105f);
+            Line(grip,tip,Color.Lerp(Ink(Silver),Ink(White),pose.Pull),.062f);
+            Line(grip-d*.15f,grip+d*.26f,Ink(Outline),.085f);
             Vector2 guard=grip+d*.26f;
-            Line(guard-normal*.12f,guard+normal*.12f,Ink(0xffbf58),.056f);
+            Line(guard-normal*.12f,guard+normal*.12f,Ink(Steel),.056f);
             if(pose.Pull>.1f)
             {
                 Vector2 glint=Vector2.Lerp(guard,tip,pose.Pull);
-                Line(glint-normal*.15f,glint+normal*.15f,Fade(0xffef9a,pose.Pull),.045f);
+                Line(glint-normal*.15f,glint+normal*.15f,Fade(White,pose.Pull),.045f);
             }
             if(pose.Trail>0 && !pose.Slash) DrawThrust(origin,length,pose.Trail);
             foreach(var target in targets)
@@ -141,7 +143,7 @@ namespace Jimi
                 {
                     var ray=Katana.Dir(30+i*60+target.Id*13);
                     var start=target.Center+ray*(.13f+.52f*age);
-                    Line(start,start+ray*(.36f*(1-age)),Fade(i%2==0?0xffca4c:0xffffff,1-age),.052f);
+                    Line(start,start+ray*(.36f*(1-age)),Fade(i%2==0?Silver:White,1-age),.052f);
                 }
             }
         }
