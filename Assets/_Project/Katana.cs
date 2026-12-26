@@ -16,14 +16,14 @@ namespace Jimi
         public double PendingUntilMs = -1, BufferUntilMs = -1;
         public Keys Pending, Buffered;
         public float From, To, Angle;
-        public bool Hit, Critical, Infinite;
-        public int Spirit, LastDamage, Hits;
+        public bool Infinite;
+        public int Spirit, Hits;
         public long Total;
         public double FirstHitMs;
         public readonly Queue<string> History = new Queue<string>();
-        readonly System.Random random;
+        readonly HitLedger ledger;
         bool waiting;
-        public Katana(int seed) { random = new System.Random(seed); }
+        public Katana(int seed) { ledger = new HitLedger(seed); }
         public bool Free => State == Phase.Idle || State == Phase.Link;
         const Keys Combo = Keys.Special | Keys.Secondary;
 
@@ -93,7 +93,7 @@ namespace Jimi
                     RecoveryMs = ActiveMs + move.ActiveMs * scale;
                     OpenMs = RecoveryMs + move.RecoveryMs * scale;
                     EndMs = OpenMs + move.ReturnDelayMs;
-                    Hit = Critical = false;
+                    ledger.BeginCast();
                     Angle = aim;
                     Log(now, $"cast {move.Id:D7}");
                     Buffered = 0;
@@ -140,16 +140,20 @@ namespace Jimi
             return result <= 0 ? 0 : (int)Math.Max(1,Math.Round(result,MidpointRounding.AwayFromZero));
         }
 
-        public void Resolve(double now, Vector2 offset, float radius, TrainingConfig target)
+        public void Resolve(double now, Vector2 origin, float radius, TrainingConfig config, TrainingTarget target)
         {
-            if (Attack == null || Hit || To <= From || !Contact(offset,radius)) return;
-            Hit = true;
-            Critical = random.Next(1000) < Snapshot.CritRate;
-            LastDamage = Damage(Snapshot,Attack,target,Critical);
+            if (Attack == null || To <= From || !Contact(target.Center-origin,radius)) return;
+            if (!ledger.TryHit(target.Id,1,1,1,Snapshot.CritRate,target.Mode==TargetMode.Invincible,
+                out bool critical,out bool gain)) return;
+            target.Critical = critical;
+            target.LastHitMs = now;
+            target.LastDamage = target.Mode == TargetMode.Normal ? Damage(Snapshot,Attack,config,critical) : 0;
+            target.Total += target.LastDamage;
+            target.Hits++;
             if (Hits++ == 0) FirstHitMs = now;
-            Total += LastDamage;
-            Spirit = Mathf.Min(100,Spirit + Attack.Gain);
-            Log(now, "hit " + LastDamage);
+            Total += target.LastDamage;
+            if (gain) Spirit = Mathf.Min(100,Spirit + Attack.Gain);
+            Log(now, $"hit {target.Id}   {target.LastDamage}" + (critical ? " !" : ""));
         }
     }
 }

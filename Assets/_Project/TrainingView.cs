@@ -105,11 +105,20 @@ namespace Jimi
                 Box(3,2*i-.055f,4,.055f,0xf4bd79);
                 for(int j=0;j<8;j++) Box(3+j*.5f,2*i-.18f,.025f,.125f,0x996150);
             }
-            Box(Dummy.x-.13f,0,.26f,1.25f,0x623744);
-            Box(Dummy.x-.48f,0,.96f,.1f,0x352039);
-            Box(Dummy.x-.66f,.58f,1.32f,.12f,0xc68451);
-            for(int i=0;i<4;i++)
-                Arc(Dummy,.4f-i*.115f,0,360,flash>.37f?Color.white:Ink(i%2==0?0xac3732:0xffd48c),.125f);
+            foreach (var target in targets)
+            {
+                float x=target.Center.x;
+                Box(x-.13f,0,.26f,1.25f,0x623744);
+                Box(x-.48f,0,.96f,.1f,0x352039);
+                Box(x-.54f,.58f,1.08f,.12f,0xc68451);
+                int tint=target.Id==2 ? 0x146274 : target.Mode switch
+                {
+                    TargetMode.Invincible => 0x7555bc, TargetMode.Guard => 0x34425c,
+                    TargetMode.Immune => 0x787878, _ => 0xac3732
+                };
+                for(int i=0;i<4;i++)
+                    Arc(target.Center,.4f-i*.115f,0,360,Now-target.LastHitMs<90?Color.white:Ink(i%2==0?tint:0xffd48c),.125f);
+            }
         }
 
         void Fighter()
@@ -139,7 +148,8 @@ namespace Jimi
             Line(p,p+d*.36f,Ink(0x302137),.09f);
             Line(p+d*.36f-normal*.12f,p+d*.36f+normal*.12f,Ink(0xffbf58),.05f);
             if(!shapes)return;
-            Arc(Dummy,Radius,0,360,new Color(1,.55f,0));
+            foreach(var target in targets)
+                Arc(target.Center,Radius,0,360,target.Mode==TargetMode.Guard?Color.magenta:new Color(1,.55f,0));
             Arc(p,.45f,0,360,Color.cyan);
             Arc(p+Vector2.up*.25f,.25f,0,180,Color.green);
             Arc(p-Vector2.up*.25f,.25f,180,360,Color.green);
@@ -182,12 +192,22 @@ namespace Jimi
             Panel(w-335,20,312,95);
             Label(w-320,31,$"HITS   {sword.Hits}       TOTAL   {sword.Total}");
             Label(w-320,60,$"DPS   {sword.Total*1000/ System.Math.Max(1000,Now-sword.FirstHitMs):0.0}     {sword.State}");
-            if(flash>0)
+            foreach(var target in targets)
             {
-                Vector2 point=ScreenPoint(Dummy+Vector2.up*(1.65f-flash))/scale;
-                style.fontSize=30;
-                Label(point.x-24,point.y,sword.LastDamage+(sword.Critical?" !":""));
-                style.fontSize=17;
+                float age=(float)(Now-target.LastHitMs)*.001f;
+                if(age<.48f)
+                {
+                    Vector2 point=ScreenPoint(target.Center+Vector2.up*(1.2f+age))/scale;
+                    style.fontSize=28;
+                    Label(point.x-20,point.y,target.LastDamage+(target.Critical?" !":""));
+                    style.fontSize=17;
+                }
+                if(stats || shapes || help)
+                {
+                    float x=w/2-177+(target.Id-1)*180;
+                    Panel(x,20,176,95);
+                    Label(x+10,30,$"T{target.Id}   {target.Mode}\nHits  {target.Hits}\nTotal  {target.Total}");
+                }
             }
             Label(32,h-85,"A D   MOVE      W / CTRL   JUMP x2      S   DROP");
             Label(515,h-85,"LMB   SLASH   >   RMB   THRUST       ESC   PAUSE");
@@ -198,12 +218,16 @@ namespace Jimi
             if(inputs)
             {
                 Panel(22,125,398,315);
-                Label(36,137,$"{ticks}   {held}\n{sword.State}  {sword.PhaseEndMs-Now+BattleClock.StepMs:0} ms   wait {sword.Pending}\nBuffer {sword.Buffered}  {System.Math.Max(0,sword.BufferUntilMs-Now):0} ms\n"+string.Join("\n",sword.History));
+                double remaining=sword.Buffered==0?0:System.Math.Max(0,sword.BufferUntilMs-Now);
+                Label(36,137,$"{ticks}   {held}\n{sword.State}  {sword.PhaseEndMs-Now+BattleClock.StepMs:0} ms   wait {sword.Pending}\nBuffer {sword.Buffered}  {remaining:0} ms\n"+string.Join("\n",sword.History));
             }
             if(stats || shapes)
             {
                 Panel(w-335,124,312,154);
-                Label(w-320,132,$"ATK {config.ATK}   CRIT {config.CritRate/10f}%   RNG {config.Seed}\nPos {Origin:F2}   Floor {player.Floor}\nAim {aim:0}   Lock {sword.Angle:0}\nID {sword.Attack?.Id:D7}   Part 01\nReach {sword.Attack?.Length}   Arc {sword.Attack?.Arc}\nHit {(sword.Hit?"dummy / next cast":"-")}");
+                string hit="";
+                foreach(var target in targets)
+                    if(sword.Attack!=null && target.LastHitMs>=sword.StartMs) hit+=" T"+target.Id;
+                Label(w-320,132,$"ATK {config.ATK}   CRIT {config.CritRate/10f}%   RNG {config.Seed}\nPos {Origin:F2}   Floor {player.Floor}\nAim {aim:0}   Lock {sword.Angle:0}\nID {sword.Attack?.Id:D7}   Part 01\nReach {sword.Attack?.Length}   Arc {sword.Attack?.Arc}\nHit {hit} / next cast");
             }
             if(help)
             {
@@ -211,7 +235,17 @@ namespace Jimi
                 string[] actions={"F2 Stats","F3 Input","F4 Shapes","F5 Reload","F6 Reset","F7 Half","F8 Quarter","F9 Pause","F10 Step"};
                 for(int i=0;i<actions.Length;i++)
                     if(!menu && GUI.Button(new Rect(w-320+i%2*144,296+i/2*36,136,32),actions[i])) Tool(i+2);
-                Label(w-320,480,"C + RMB   Test link");
+                if(!menu && GUI.Button(new Rect(w-176,440,136,32),dual?"Targets: 2":"Targets: 1"))
+                {
+                    dual=!dual;
+                    ResetFight();
+                    Notify("TARGETS CHANGED / RESET");
+                }
+                if(!menu && GUI.Button(new Rect(w-320,476,280,30),"T1   /   "+firstMode+"   >"))
+                {
+                    firstMode=(TargetMode)(((int)firstMode+1)%4);
+                    targets[0].Mode=firstMode;
+                }
                 sword.Infinite=GUI.Toggle(new Rect(w-320,512,240,28),sword.Infinite,"Infinite spirit");
                 speed=GUI.HorizontalSlider(new Rect(w-320,540,260,25),speed,.1f,1);
             }

@@ -75,9 +75,10 @@ namespace Jimi
             c=updated;
             Press(150);
             Check(s.Contact(Katana.Dir(52)*1.5f,.001f),"fan between frames");
+            var dummy=new TrainingTarget(1,1.45f);
             for(int i=0;i<10;i++){
                 Press(150+i*BattleClock.StepMs);
-                s.Resolve(150+i*BattleClock.StepMs,Training.Dummy-Vector2.up*.5f,Training.Radius,c);
+                s.Resolve(150+i*BattleClock.StepMs,Vector2.up*.5f,Training.Radius,c,dummy);
             }
             Check(s.Total==96 && s.Hits==1 && s.Spirit==12,"snapshot / dedup / spirit");
             c.Slash=1250;
@@ -116,6 +117,37 @@ namespace Jimi
             s=new Katana(42);
             Press(0,Keys.Primary);
             Check(s.OpenMs==380 && s.EndMs==980,"attack speed");
+            c.AttackSpeed=1000;
+            c.Slash=1000;
+            c.ATK=120;
+            foreach(TargetMode mode in Enum.GetValues(typeof(TargetMode)))
+            {
+                s=new Katana(42);
+                var first=new TrainingTarget(1,.9f,mode);
+                var second=new TrainingTarget(2,2);
+                Press(0,Keys.Primary);
+                Press(200);
+                void Strike(TrainingTarget target) => s.Resolve(200,Vector2.up*.5f,Training.Radius,c,target);
+                Strike(first);
+                Check(s.Spirit==(mode==TargetMode.Invincible ? 0 : 12),"first spirit "+mode);
+                Strike(second);
+                Strike(first);
+                Strike(second);
+                Check(first.Total==(mode==TargetMode.Normal ? 96 : 0) && second.Total==96 &&
+                    s.Spirit==12 && s.Hits==(mode==TargetMode.Invincible ? 1 : 2),"two targets "+mode);
+            }
+            var ledger=new HitLedger(42);
+            for(int segment=1;segment<=5;segment++)
+            for(int part=1;part<=3;part++)
+            {
+                Check(ledger.TryHit(1,part,segment,1,segment==1?1000:0,false,out bool crit,out bool gain)
+                    && crit && gain==(part==1),"reuse critical and gain once");
+                Check(!ledger.TryHit(1,part,segment,1,0,false,out _,out _),"shared region");
+                Check(ledger.TryHit(2,part,segment,1,0,false,out bool other,out bool extra)
+                    && !other && !extra,"independent entity");
+            }
+            ledger.BeginCast();
+            Check(ledger.TryHit(1,1,1,1,0,false,out bool next,out bool reset) && !next && reset,"new cast");
             Debug.Log("JIMI CHECKS PASSED");
         }
 

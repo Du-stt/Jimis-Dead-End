@@ -16,7 +16,9 @@ namespace Jimi
                 new GameObject("Training").AddComponent<Training>();
         }
 
-        public static readonly Vector2 Dummy = new Vector2(1.45f,.55f);
+        TrainingTarget[] targets;
+        bool dual;
+        TargetMode firstMode;
         public const float Radius = .46f;
         TrainingConfig config;
         Runner player;
@@ -26,7 +28,7 @@ namespace Jimi
         Keys held, pressed;
         int lastDir, ticks;
         bool help, stats, inputs, shapes, paused, menu;
-        float speed = 1, aim, flash, noticeTime;
+        float speed = 1, aim, noticeTime;
         string notice;
         Vector2 previous, view;
         bool stepRequested;
@@ -102,7 +104,10 @@ namespace Jimi
             clock = new BattleClock();
             sword = new Katana(config.Seed);
             ticks = 0;
-            flash = 0;
+            targets = dual
+                ? new[]{new TrainingTarget(1,.90f,firstMode), new TrainingTarget(2,2f)}
+                : new[]{new TrainingTarget(1,1.45f,firstMode)};
+            stepRequested = false;
             previous = view = Vector2.zero;
             held = pressed = Keys.None;
             aim = lift = 0;
@@ -175,9 +180,7 @@ namespace Jimi
             previous = player.Foot;
             player.Tick(config,Now,dir,(pressed&Keys.Jump)!=0,(held&Keys.Jump)!=0,(pressed&Keys.Drop)!=0,
                 (held&Keys.Drop)!=0,sword.Free,sword.Free ? 1 : sword.Attack.MoveRatio*.001f);
-            int hits = sword.Hits;
-            sword.Resolve(Now,Dummy-Origin,Radius,config);
-            flash = sword.Hits > hits ? .45f : Mathf.Max(0,flash-Runner.Dt);
+            foreach (var target in targets) sword.Resolve(Now,Origin,Radius,config,target);
             lift = Mathf.Max(0,player.Foot.y-5.5f);
             ticks++;
             pressed = 0;
