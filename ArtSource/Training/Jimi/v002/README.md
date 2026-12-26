@@ -1,0 +1,1 @@
+v002 依据用户的两张耄耋照片和生成的 Concept.png 手绘点阵。丑橘为试稿。Export.ps1 可编辑调色板和 16×16 点阵，运行仅导出本目录。Head_Calm、Head_Hiss、Head_Chouju 和 Body 都是 128×128 透明同画布，以左上角对齐直接叠加。Calm 已用于工程，Hiss 与 Chouju 为整身备选。已验证拆件、网格及身体。未接入运行时切换。
