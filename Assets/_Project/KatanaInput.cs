@@ -1,0 +1,142 @@
+using System.Collections.Generic;
+namespace Jimi
+{
+    public sealed partial class Katana
+    {
+        const Keys L=Keys.Primary,R=Keys.Secondary,C=Keys.Special,S=Keys.SheathA|Keys.SheathB;
+        int pendingFrom;
+        double queuedMs;
+        public double ResourceFlashMs;
+        Keys freshKeys;
+        bool crossed;
+        int priority;
+        public IEnumerable<(Keys key,int action)> Routes(int from)
+        {
+            if(from==11)
+            {
+                yield return (Keys.Guard,15);
+                yield return (C|L|R,13);
+                yield return (C|L,12);
+                yield return (L,14);
+                yield return (C,15);
+                yield break;
+            }
+            if(from is 1 or 2 or 3 or 4 or 6 or 7 or 13 or 14)yield return (C|R,10);
+            if(from!=0 && from!=14 && (from!=15 || Success)) yield return (S,11);
+            if(from==1 || from==7)yield return (L|R,from==1?4:9);
+            if(from==0 || from==2)yield return (L,from==0?1:3);
+            if(from is 0 or 1 or 3 or 14)yield return (R,2);
+            int special=from switch
+            {
+                0 or 1 or 2 or 3 or 14=>6,4=>5,6=>7,7=>8,10 when Success=>8,_=>0
+            };
+            if(special!=0)yield return (C,special);
+        }
+        public bool Enough(int id,TrainingConfig c)=>id switch
+        {
+            16=>Body.Stamina>=(Body.Launched?20:25),
+            13=>Marks.Count>0,12=>Level>0,9=>Level==3 && Spirit>0,
+            _=>Spirit>=(id<=2?c.Find(100100+id):Rules.Get(id)).Cost
+        };
+        public double Ready(int id)=>Id==0?0:Id==11?ActiveMs:
+            id is 10 or 11 || Id==10 && Success && id==8 ? RecoveryMs:OpenMs;
+        public void ClearIntent()
+        {
+            Pending=0;Buffered=0;crossed=waiting=false;priority=0;
+        }
+        void QueueAction(int id,double t,TrainingConfig c,bool chord)
+        {
+            Pending=0;
+            int rank=chord?4:id==16?3:id is 5 or 6 or 7 or 8 or 15?2:1;
+            if(Buffered!=0 && t<=BufferUntilMs && (priority>rank || priority==4 && t==queuedMs))return;
+            if(id==16 && Body.Rolling(t))return;
+            queuedMs=t;priority=rank;Buffered=id;
+            waiting=Id==10 && Success && id==8 && !cast.Reward;
+            BufferUntilMs=waiting?EndMs:t+(id==16?150:chord?c.ComboBufferMs:c.NormalBufferMs);
+        }
+        void CommitSingle(double now,TrainingConfig c)
+        {
+            var keys=Pending;
+            Pending=0;
+            foreach(var (key,id) in Routes(pendingFrom))
+                if((keys&key)==key){QueueAction(id,now,c,id==12);break;}
+        }
+        public void Recognize(Keys pressed,Keys held,double now,TrainingConfig c,double realMs)
+        {
+            if(Pending!=0 && realMs>PendingUntilMs)CommitSingle(now,c);
+            pressed&=L|R|C|S|Keys.Guard|Keys.Dodge;
+            if(pressed==0 || Body.HP<=0 || Id==11 && now>=RecoveryMs)return;
+            int from=Pending==0?Id:pendingFrom;
+            var all=Pending|pressed|held;
+            if(from==11 && (pressed&Keys.Guard)!=0)
+            {
+                ClearIntent();QueueAction(15,now,c,false);return;
+            }
+            bool wait=false;
+            foreach(var (key,id) in Routes(from))
+            {
+                if((key&pressed)==0 || id==15 && key==Keys.Guard)continue;
+                bool chord=id is 4 or 9 or 10 or 11 or 12 or 13;
+                if(chord && (all&key)!=key){wait=true;continue;}
+                if(id==12){wait=true;break;}
+                if(!chord && wait)break;
+                if(!chord && (pressed&Keys.Dodge)!=0 && from!=11){QueueAction(16,now,c,false);return;}
+                if(id==13 && Marks.Count==0){ClearIntent();return;}
+                QueueAction(id,now,c,chord);return;
+            }
+            if(from!=11 && (pressed&Keys.Dodge)!=0)
+            {
+                QueueAction(16,now,c,false);
+                if(now>=Ready(16))return;
+            }
+            if(wait)
+            {
+                if(Pending==0){pendingFrom=from;PendingUntilMs=realMs+c.ComboWindowMs;}
+                Pending|=pressed;
+                if(from==11 && (all&(C|L))==(C|L))Pending|=C|L;
+            }
+        }
+        void Execute(double now,TrainingConfig c,Keys held)
+        {
+            if(Buffered!=0 && now>BufferUntilMs){Log(now,"Expired "+Buffered);Buffered=0;}
+            if(Buffered!=0 && !Enough(Buffered,c))ResourceFlashMs=now+160;
+            if(Buffered==16 && (Body.Launched || now>=Ready(16)) &&
+                Body.Dodge(now,Direction!=0?Direction:UnityEngine.Mathf.Sign(Dir(Aim).x)))
+            {
+                Interrupt(now);return;
+            }
+            if(!Body.Guarding && Id!=11 && (held&Keys.Guard)!=0 && now>=RecoveryMs && (Buffered==0 || priority<3))
+            {
+                Body.Block(now,true);
+                if(Body.Guarding){Interrupt(now);return;}
+            }
+            if(Body.Guarding && ((held&Keys.Guard)==0 || Buffered is >0 and <16))
+            {
+                Body.Block(now,false);
+                if(Buffered!=0)BufferUntilMs=System.Math.Max(BufferUntilMs,Body.ReleaseEnd+BattleClock.StepMs);
+            }
+            if(Body.Locked(now))return;
+            if((freshKeys&Keys.Jump)!=0 && Free && priority<3)return;
+            if(Buffered is >0 and <16 && now>=Ready(Buffered) && Enough(Buffered,c))
+            {
+                Body.Guarding=false;
+                if(Buffered==12)
+                {
+                    if(now>=nextMarkMs)
+                    {
+                        if(Marks.Count>=Level)Marks.RemoveAt(0);
+                        Marks.Add(Cursor);nextMarkMs=now+100;
+                        RecoveryMs=now+3000;EndMs=OpenMs=RecoveryMs+Attack.RecoveryMs*1000d/Snapshot.AttackSpeed;
+                        Log(now,"Mark "+Marks.Count);
+                    }
+                    ClearIntent();
+                }
+                else Start(Buffered,now,c);
+                return;
+            }
+            bool guarding=Body.Guarding;
+            Body.Block(now,Id!=11 && now>=RecoveryMs && (held&Keys.Guard)!=0);
+            if(!guarding && Body.Guarding)Interrupt(now);
+        }
+    }
+}

@@ -3,7 +3,7 @@ using System;
 namespace Jimi
 {
     [Serializable]
-    public sealed class Move
+    public class Move
     {
         public int Id, WeaponId;
         public string PhysicalType;

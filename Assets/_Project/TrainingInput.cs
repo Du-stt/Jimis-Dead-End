@@ -23,7 +23,7 @@ namespace Jimi
         }
         readonly Queue<Edge> events=new();
         readonly HashSet<(int,int)> down=new();
-        readonly int[] counts=new int[7];
+        readonly int[] counts=new int[11];
         Keys held;
 
         public void Record(int index,int binding,bool active,double timeMs)
@@ -82,7 +82,7 @@ namespace Jimi
                     if(!mouse.position.ReadValueFromEvent(evt,out Vector2 pos)) pos=mouse.position.ReadValue();
                     float scale=Mathf.Min(Screen.width/1280f,Screen.height/720f);
                     if(menu || (pos.x>Screen.width-335*scale && (pos.y<100*scale ||
-                        (help && pos.y>Screen.height-567*scale && pos.y<Screen.height-285*scale)))) continue;
+                        (help && pos.y>Screen.height-604*scale && pos.y<Screen.height-285*scale)))) continue;
                 }
                 timeline.Record(i,j,active,evt.time*1000-inputEpochMs);
             }
@@ -102,8 +102,16 @@ namespace Jimi
         void ReadControls(double cutoffMs)
         {
             pressed=0;
+            double stamp=-1;
+            Keys group=0;
             while(timeline.Take(cutoffMs,out var edge))
             {
+                if(edge.TimeMs!=stamp && group!=0)
+                {
+                    sword.Recognize(group,held,Now,config,stamp);
+                    group=0;
+                }
+                stamp=edge.TimeMs;
                 held=edge.Held;
                 bool down=(held&edge.Key)!=0;
                 sword.Log(Now,$"R{edge.TimeMs:0} {(down?"+":"-")}{edge.Key}");
@@ -111,8 +119,9 @@ namespace Jimi
                 pressed|=edge.Key;
                 if(edge.Key==Keys.Left) lastDir=-1;
                 if(edge.Key==Keys.Right) lastDir=1;
-                sword.Recognize(edge.Key,held,Now,config,edge.TimeMs);
+                group|=edge.Key;
             }
+            if(group!=0)sword.Recognize(group,held,Now,config,stamp);
         }
     }
 }

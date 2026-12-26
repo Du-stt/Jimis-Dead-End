@@ -42,7 +42,7 @@ namespace Jimi
             cat.Apply();
             spike=CreateSpike();
         }
-        void OnDestroy() { art.Clear(); Destroy(cat); Destroy(sky); Destroy(spike); }
+        void OnDestroy() { art.Clear(); Destroy(cat); Destroy(sky); Destroy(spike); Destroy(counterClip); }
 
         void Block(Rect rect, Color color)
         {
@@ -148,10 +148,11 @@ namespace Jimi
         {
             var p=view+Vector2.up*.5f;
             float angle=sword.Free?aim:sword.Angle;
-            float face=Katana.Dir(angle).x<0?-1:1;
+            float face=sword.Face;
             var a=sword.Attack;
             bool live=a!=null && sword.To>sword.From;
             DrawPose(p,face,new AttackPose(sword,Now,aim));
+            CombatEffects(p);
             if(!shapes)return;
             foreach(var target in targets)
                 Arc(target.Center,Radius,0,360,target.Mode==TargetMode.Guard?Color.magenta:new Color(1,.55f,0));
@@ -159,7 +160,7 @@ namespace Jimi
             Arc(p+Vector2.up*.25f,.25f,0,180,Color.green);
             Arc(p-Vector2.up*.25f,.25f,180,360,Color.green);
             for(int i=-1;i<=1;i+=2) Line(p+new Vector2(i*.25f,-.25f),p+new Vector2(i*.25f,.25f),Color.green);
-            if(a==null || (!live && sword.State!=Phase.Startup))return;
+            if(sword.Id is 9 or 11 or 13 or 15 || a==null || (!live && sword.State!=Phase.Startup))return;
             float reach=a.Length*.001f;
             var d=Katana.Dir(angle);
             var normal=new Vector2(-d.y,d.x);
@@ -193,10 +194,10 @@ namespace Jimi
             void Label(float x,float y,string text) => GUI.Label(new Rect(x,y,620,270),text,style);
             void Panel(float x,float y,float width,float height) => Block(new Rect(x,y,width,height),new Color(.06f,.045f,.12f,.86f));
             Panel(22,20,345,95);
-            Label(38,30,"JIMI   /   KATANA  01001    HP "+config.MaxHP);
+            Label(38,30,"JIMI   /   KATANA  01001    HP "+sword.Body.HP);
             Label(38,57,$"SPIRIT   {sword.Spirit}     /     100");
             Block(new Rect(40,88,300,7),Ink(0x523954));
-            Block(new Rect(40,88,3*sword.Spirit,7),Ink(0x5ceadd));
+            Block(new Rect(40,88,3*sword.Spirit,7),Ink(sword.ResourceFlashMs>Now?0xff6258:0x5ceadd));
             Panel(w-335,20,312,95);
             Label(w-320,31,$"HITS   {sword.Hits}       TOTAL   {sword.Total}");
             Label(w-320,60,$"DPS   {sword.Total*1000/ System.Math.Max(1000,Now-sword.FirstHitMs):0.0}     {sword.State}");
@@ -212,14 +213,6 @@ namespace Jimi
                 int tint=thrustReady?0x5ceadd:sword.State==Phase.Active?0xffffff:0xffbe57;
                 Block(new Rect(w-318,94,276,6),Ink(0x523954));
                 Block(new Rect(w-318,94,276*(thrustReady?1-progress:progress),6),Ink(tint));
-                if(thrustReady)
-                {
-                    var point=ScreenPoint(view+Vector2.up*1.54f)/scale;
-                    Panel(point.x-69,point.y-2,138,29);
-                    style.normal.textColor=Ink(0x5ceadd);
-                    Label(point.x-61,point.y,"RMB  THRUST");
-                    style.normal.textColor=Ink(0xffefcf);
-                }
             }
             foreach(var target in targets)
             {
@@ -239,12 +232,14 @@ namespace Jimi
                 if(stats || shapes || help)
                 {
                     float x=w/2-177+(target.Id-1)*180;
-                    Panel(x,20,176,95);
-                    Label(x+10,30,$"T{target.Id}   {target.Mode}\nHits  {target.Hits}\nTotal  {target.Total}");
+                    Panel(x,160,176,95);
+                    Block(new Rect(x+10,244,150*target.Stagger/rules.StaggerThreshold,4),Ink(0xffbe57));
+                    Label(x+10,170,$"T{target.Id}   {target.Mode}\nHits  {target.Hits}\nTotal  {target.Total}");
                 }
             }
-            Label(32,h-43,"A D   MOVE      W / CTRL   JUMP x2      S   DROP");
-            Label(515,h-43,"LMB   SLASH   >   RMB   THRUST       ESC   PAUSE");
+            CombatHud(w,h,style);
+            Label(32,h-43,"A D   MOVE      W / SPACE   JUMP x2      S   DROP");
+            Label(515,h-43,"R   GUARD    SHIFT   ROLL    F12   DRILL    ESC   MENU");
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if(!menu && GUI.Button(new Rect(w-195,h-92,155,38),"F1   /   TOOLS")) help=!help;
 #endif
@@ -258,15 +253,17 @@ namespace Jimi
             }
             if(stats || shapes)
             {
-                Panel(w-335,124,312,154);
+                Panel(w-335,124,312,159);
                 string hit="";
                 foreach(var target in targets)
                     if(sword.Attack!=null && target.LastHitMs>=sword.StartMs) hit+=" T"+target.Id;
-                Label(w-320,132,$"ATK {config.ATK}   CRIT {config.CritRate/10f}%   RNG {config.Seed}\nPos {Origin:F2}   Floor {player.Floor}\nAim {aim:0}   Lock {sword.Angle:0}\nID {sword.Attack?.Id:D7}   Part 01\nReach {sword.Attack?.Length}   Arc {sword.Attack?.Arc}\nHit {hit} / next cast");
+                Label(w-320,132,$"ATK {config.ATK}   CRIT {config.CritRate/10f}%   RNG {config.Seed}\nPos {Origin:F2}   Floor {player.Floor}\nAim {aim:0}   Lock {sword.Angle:0}\nID {sword.Attack?.Id:D7}   Part 01\nReach {sword.Attack?.Length}   Arc {sword.Attack?.Arc}\nHit {hit}   Armor {sword.Armor}   -{sword.Body.LastDamage}\nStun {System.Math.Max(0,sword.Body.StunEnd-Now):0}   Safe {System.Math.Max(0,sword.Body.ProtectionEnd-Now):0}");
             }
             if(help)
             {
-                Panel(w-335,285,312,282);
+                Panel(w-335,285,312,316);
+                if(!menu && GUI.Button(new Rect(w-320,562,136,30),"Level +1"))sword.SetLevel(sword.Level+1,Now);
+                if(!menu && GUI.Button(new Rect(w-176,562,136,30),"F12 Drill"))Tool(12);
                 string[] actions={"F2 Stats","F3 Input","F4 Shapes","F5 Reload","F6 Reset","F7 Half","F8 Quarter","F9 Pause","F10 Step"};
                 for(int i=0;i<actions.Length;i++)
                     if(!menu && GUI.Button(new Rect(w-320+i%2*144,296+i/2*36,136,32),actions[i])) Tool(i+2);
@@ -287,7 +284,8 @@ namespace Jimi
             }
             if(menu)
             {
-                Panel(w/2-130,h/2-98,260,196);
+                Panel(w/2-130,h/2-98,260,205);
+                hints=GUI.Toggle(new Rect(w/2-90,h/2+72,180,26),hints,"Combo hints");
                 Label(w/2-90,h/2-82,"TRAINING   /   PAUSED");
                 if(GUI.Button(new Rect(w/2-90,h/2-34,180,42),"Resume"))menu=false;
                 if(GUI.Button(new Rect(w/2-90,h/2+22,180,42),"Quit")){

@@ -30,8 +30,9 @@ namespace Jimi
         public static bool OnDeck(float x) => x >= 3 && x <= 7;
         public static float Height(int i) => 2f * i;
 
+        public void Launch(){Velocity.y=9;gravity=30;cut=true;Grounded=false;Floor=0;}
         public void Tick(TrainingConfig c, double now, int direction, bool jump, bool held, bool drop,
-            bool down, bool free, float ratio)
+            bool down, bool free, float ratio,bool freeze=false)
         {
             if (drop) repeatAt = now + c.DropRepeatMs;
             if (!down) repeatAt = double.PositiveInfinity;
@@ -42,6 +43,7 @@ namespace Jimi
                 graceUntil = -1;
                 Used = 1;
             }
+            if(!free)jumpUntil=-1;
             if (jump && free) jumpUntil = now + c.JumpBufferMs;
             if (!Grounded && now > graceUntil && Used == 0) Used = 1;
             float top = c.MoveSpeed * .001f * ratio;
@@ -72,6 +74,7 @@ namespace Jimi
                 Floor = 0;
                 graceUntil = now + c.CoyoteMs;
             }
+            if(freeze)return;
             if (!held && !cut && Velocity.y > 0) { Velocity.y *= c.ShortRatio * .001f; cut = true; }
             float previous = Foot.y, vy = Velocity.y;
             float g = vy > 0 ? gravity : 2000f * c.JumpHeight / c.FallMs / c.FallMs;

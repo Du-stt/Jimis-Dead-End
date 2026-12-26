@@ -107,6 +107,7 @@ namespace Jimi
             Check(r.Foot.y==2,"summit");
             for(int i=0;i<70;i++){Step(dir:1);Check(r.Grounded,"descent");}
             Check(r.Foot.y==0,"flat");
+            c.MaxHP=325;c.MaxStamina=100;
             c.CritRate=0;
             var s=new Katana(42);
             void Press(double now, Keys key=0, Keys held=0) => s.Tick(now,c,key,held,0);
@@ -131,7 +132,7 @@ namespace Jimi
             Press(1171);
             Check(s.State==Phase.Idle,"return");
             Press(1180,Keys.Secondary);
-            Check(s.Attack.Id==100102 && s.Snapshot.ATK==300,"cross return");
+            Check(s.Attack.Id==100110 && s.Snapshot.ATK==300,"cross return");
             s=new Katana(42);
             Press(0,Keys.Primary);
             Press(50,Keys.Secondary);
@@ -145,12 +146,12 @@ namespace Jimi
             Check(s.Attack.Id==100102,"delayed thrust");
             s=new Katana(42);
             Press(0,Keys.Primary);
-            Press(600,Keys.Secondary,Keys.Special);
-            Check(s.Attack.Id==100102,"preheld");
+            s.Spirit=1;Press(600,Keys.Secondary,Keys.Special);
+            Check(s.Id==10,"preheld");
             c.Actions[1].Cost=20;
             s=new Katana(42);
             Press(0,Keys.Primary);
-            Press(600,Keys.Secondary,Keys.Special);
+            Press(549,Keys.Secondary);Press(600);
             Check(s.Buffered!=0,"resource wait");
             s.Spirit=25;
             Press(650);
@@ -203,7 +204,7 @@ namespace Jimi
             Press(500);
             var recover=new AttackPose(s,500,0);
             Check(stop.Angle==-60 && recover.Angle>stop.Angle && recover.Drive<stop.Drive,"slash recovery");
-            Press(600,Keys.Secondary,Keys.Special);
+            Press(549,Keys.Secondary);Press(600);
             Check(new AttackPose(s,680,0).Pull>.9f,"thrust pull");
             Press(725);
             var pierce=new AttackPose(s,725,0);
@@ -215,17 +216,87 @@ namespace Jimi
             {
                 s=new Katana(42);
                 Press(0,Keys.Primary);
+                s.Spirit=100;
                 s.Recognize(Keys.Special,Keys.Special,600,c,2400);
                 s.Recognize(Keys.Secondary,Keys.Secondary,600,c,2400+delay);
                 s.Tick(600,c,Keys.None,Keys.Secondary,0,2460);
-                Check(s.Attack.Id==(delay<=50 ? 100102 : 100101),"real-time chord "+delay);
+                Check(s.Attack.Id==(delay<=50 ? 100110 : 100106),"real-time chord "+delay);
                 if(delay<=50)
                 {
-                    Press(683);
-                    Check(s.State==Phase.Active && s.To>0 && s.PhaseEndMs==790,"first active sweep HUD");
+                    Press(850);
+                    Check(s.State==Phase.Active && s.To>0 && s.PhaseEndMs==980,"first active sweep HUD");
                 }
             }
+            CombatChecks(c);
             Debug.Log("JIMI CHECKS PASSED");
+        }
+
+        static void CombatChecks(TrainingConfig c)
+        {
+            const Keys l=Keys.Primary,r=Keys.Secondary,k=Keys.Special,shift=Keys.Dodge|Keys.SheathB,hold=k|Keys.SheathA;
+            var s=new Katana(1);
+            var point=new Vector2(0,.55f);
+            var target=new TrainingTarget(1,.8f);
+            var targets=new[]{target};
+            void Step(double t,Keys down=0,Keys held=0)
+            {
+                s.Origin=point;s.Cursor=target.Center;
+                s.Tick(t,c,down,held|down,0);
+                s.ResolveAll(t,point,c,targets);
+            }
+            void Begin()
+            {
+                s=new Katana(2){Spirit=100};s.SetLevel(3,0);Step(0,l);
+            }
+            void Sheathe()
+            {
+                Begin();Step(300,hold|shift);Check(s.Id==11,"sheathe");
+                Step(660,0,hold);Check(s.Id==11,"held C");
+            }
+            Begin();Step(600,shift);Step(610,hold,shift);Check(s.Body.Rolling(611) && s.Id==0,"shift first");
+            Begin();Step(600,hold|shift|r);Check(s.Id==10,"foresight wins");
+            s.Body.Receive(620,point,0,s,new(){new Strike(50,Vector2.right){Virtual=true}});
+            Step(630,k);Step(690);Step(850);Step(867);Step(884);Step(981);
+            Check(s.Id==8 && s.Spirit==0,"early foresight followup");
+            Begin();Step(600,l|r);Check(s.Id==4,"steel");Step(s.OpenMs,k);Step(s.OpenMs+51);Check(s.Id==5,"spin");
+            s.Reflect(point,Vector2.left);Step(s.StartMs+20);
+            Check(s.Waves.Count==1 && s.Waves[0].Reflected && s.Waves[0].Center.x>0,"reverse projectile");
+            Begin();Step(400,r);Step(456,Keys.Guard);Step(470);Step(701);
+            Check(s.Id==0 && s.Buffered==0 && s.Pending==0,"guard clears thrust");
+            Sheathe();Step(700,l,hold);Step(760,0,hold);Step(30100);
+            Check(s.Level==2 && s.LevelEndMs==75000,"natural level drop");
+            Begin();Step(600,r);Step(651);Step(s.OpenMs,l);Check(s.Id==3,"rise");
+            Sheathe();Step(700,k,l);Step(751,0,k|l);Step(755,r,k|l);
+            Check(s.Id==13 && s.Marks.Count==1,"held left then mark then release");
+            Step(1176);for(int i=1;i<5;i++)Step(1176+i*80);
+            Check(s.Level==2 && s.Hits==5,"one mark from three levels");
+            Sheathe();Step(700,Keys.Guard);Check(s.Id==15 && !s.Body.Guarding,"instant iai");
+            s.Resolve(700,new Vector2(1,.55f),Training.Radius,c,target);s.Counter(710);Step(900);Step(1401);Check(s.Hits==1,"delayed iai");
+            Sheathe();Step(700,l);Step(751);Step(850);
+            Check(s.Id==14 && s.BuffEndMs>0,"iai buff");
+            Sheathe();Step(700,l,hold);Step(730,r,hold|l);Step(790);
+            Check(s.Id==11 && s.Marks.Count==0,"empty triple");
+            for(int i=0;i<3;i++){Step(800+i*120,l,hold);Step(855+i*120,0,hold);}
+            Check(s.Marks.Count==3,"three marks");
+            Step(1200,l,hold);Step(1230,r,hold|l);
+            Check(s.Id==13 && s.Marks.Count==3 && s.Level==3,"triple priority");
+            Step(1651);s.Interrupt(1652);
+            for(int i=1;i<7;i++)Step(1651+i*80);
+            Check(s.Hits==21 && s.Level==0,"overlap persists");
+            s=new Katana(3){Spirit=100};s.SetLevel(3,0);Step(0,k);
+            Check(s.Id==6 && s.Spirit==85,"spirit one");
+            Step(500,k);Step(551);Check(s.Id==7 && s.Spirit==50,"spirit two");
+            for(int i=0;i<12;i++)Step(701+i*BattleClock.StepMs);
+            Check(s.Hits==4,"four contacts");
+            Step(1120,l|r);Check(s.Id==9 && s.Level==2 && s.Spirit==0,"blue");
+            var b=s.Body;
+            s.Interrupt(1200);b.Block(1200,true);b.Stamina=40;
+            var hits=new System.Collections.Generic.List<Strike>{new(81,Vector2.right),new(80,Vector2.right)};
+            b.Receive(1250,point,0,s,hits);Check(b.HP==325 && b.Stamina==60,"precise batch");
+            b.Receive(1400,point,0,s,hits);Check(b.HP==284 && b.ProtectionEnd==0,"guard batch");
+            b.Receive(1410,point,0,s,hits);Check(b.HP==203 && b.Stamina==0 && b.StunEnd==2010,"break batch");
+            b.Stamina=100;b.Dodge(2200,1);b.Receive(2300,point,0,s,hits);
+            Check(b.PerfectEnd==7300 && !b.Dodge(2699,1) && b.Dodge(2700,1),"roll timing");
         }
 
         [MenuItem("Jimi/Build training")]

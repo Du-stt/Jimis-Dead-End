@@ -13,6 +13,7 @@ namespace Jimi
         public TargetMode Mode;
         public long Total;
         public int Hits, LastDamage;
+        public float Stagger;
         public bool Critical;
         public double LastHitMs = double.NegativeInfinity;
 
@@ -24,7 +25,7 @@ namespace Jimi
         }
     }
 
-    // One instance per concurrent cast. The training katana has no lingering attacks.
+    // One instance per concurrent cast.
     public sealed class HitLedger
     {
         readonly HashSet<(int Segment,int Group,int Entity,int Part)> contacts = new();

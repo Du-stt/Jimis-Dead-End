@@ -5,121 +5,148 @@ using UnityEngine;
 namespace Jimi
 {
     public enum Phase { Idle, Startup, Active, Recovery, Link }
-    [Flags] public enum Keys { None=0, Left=1, Right=2, Jump=4, Drop=8, Primary=16, Secondary=32, Special=64 }
+    [Flags] public enum Keys { None=0, Left=1, Right=2, Jump=4, Drop=8, Primary=16, Secondary=32, Special=64, Guard=128, Dodge=256, SheathA=512, SheathB=1024 }
 
-    public sealed class Katana
+    public sealed partial class Katana
     {
         public Move Attack;
         public TrainingConfig Snapshot;
         public Phase State;
         public double StartMs, OpenMs, EndMs, ActiveMs, RecoveryMs, PhaseEndMs;
         public double PendingUntilMs = -1, BufferUntilMs = -1;
-        public Keys Pending, Buffered;
-        public float From, To, Angle;
-        public bool Infinite;
-        public int Spirit, Hits;
+        public Keys Pending;
+        public int Buffered, Level, Hits;
+        public float From, To, Angle, Spirit, Aim, Facing=1;
+        public bool Infinite,Success;
         public long Total;
-        public double FirstHitMs;
-        public readonly Queue<string> History = new Queue<string>();
-        readonly HitLedger ledger;
+        public double FirstHitMs, LevelEndMs, BuffEndMs;
+        public readonly Queue<string> History=new();
+        public readonly List<Vector2> Marks=new();
+        public Vector2 Cursor,Origin;
+        public bool Grounded;
+        public int Direction;
+        public Defense Body;
+        public CombatRules Rules;
+        public int Id=>Attack==null?0:Attack.Id-100100;
+        public int Armor=>Free?0:cast.Skill.Armor;
+        public bool Free=>State==Phase.Idle || State==Phase.Link;
+        public float Face=>Id is 11 or 14 or 15 && !Free ? sheathFace : Mathf.Sign(Dir(Free?Aim:Angle).x);
+        double nextMarkMs,regenMs;
+        float sheathFace;
         bool waiting;
-        public Katana(int seed) { ledger = new HitLedger(seed); }
-        public bool Free => State == Phase.Idle || State == Phase.Link;
-        const Keys Combo = Keys.Special | Keys.Secondary;
-
-        public void Log(double now, string message)
+        readonly System.Random random;
+        public Katana(int seed,CombatRules rules=null)
         {
-            if (History.Count >= 8) History.Dequeue();
+            random=new System.Random(seed);
+            Rules=rules??CombatRules.Load(Resources.Load<TextAsset>("Combat").text);
+        }
+        public void Log(double now,string message)
+        {
+            if(History.Count>=8)History.Dequeue();
             History.Enqueue($"{now,6:0}  {message}");
         }
-
-        void Queue(Keys key, double now, TrainingConfig c)
+        public void SetLevel(int value,double now)
         {
-            if (Buffered == Combo && key != Combo) return;
-            Buffered = key;
-            BufferUntilMs = now + (key == Combo ? c.ComboBufferMs : c.NormalBufferMs);
-            waiting = false;
-            Log(now, "queue " + key);
+            Level=Mathf.Clamp(value,0,3);
+            LevelEndMs=Level==0?0:now+(Level==1?60000:Level==2?45000:30000);
+            if(Id!=13)while(Marks.Count>Level)Marks.RemoveAt(0);
+        }
+        public void Interrupt(double now,bool dead=false)
+        {
+            Attack=null;State=Phase.Idle;OpenMs=EndMs=RecoveryMs=PhaseEndMs=now;
+            Marks.Clear();ClearIntent();Success=false;From=To=0;
+            if(dead){SetLevel(0,now);Spirit=0;BuffEndMs=0;}
+        }
+        public bool Invulnerable(double t)=>Id==15 && t<RecoveryMs || Id==10 && Success && t<ActiveMs;
+        public void Counter(double t)
+        {
+            if(Success || !(Id==10 && t<StartMs+200 || Id==15 && t<StartMs+100))return;
+            Success=cast.Success=true;
+            if(Id==15)
+            {
+                OpenMs=RecoveryMs+150000d/Snapshot.AttackSpeed;
+                EndMs=OpenMs+Attack.ReturnDelayMs;
+                if(cast.Recorded.Count>0) Upgrade(cast,t);
+            }
+            Log(t,"Counter!");
+        }
+        public void Tick(double now,TrainingConfig c,Keys pressed,Keys held,float aim,double? realMs=null)
+        {
+            Aim=aim;freshKeys=pressed;
+            Body??=new Defense(c);
+            if(Body.HP<=0){ClearIntent();return;}
+            Body.Advance(now);
+            while(Level>0 && now>=LevelEndMs) SetLevel(Level-1,LevelEndMs);
+            while(regenMs>0 && regenMs<=now && regenMs<=BuffEndMs){Spirit=Math.Min(100,Spirit+2);regenMs+=500;}
+            if(Infinite)Spirit=100;
+            Recognize(pressed,held,now,c,realMs??now);
+            if(Attack!=null && now>=EndMs && !(Id==13 && Marks.Count>0))
+            {
+                Attack=null;Marks.Clear();Success=false;
+                if(Pending!=0)crossed=true;
+                if(!crossed && Buffered!=16)Buffered=0;
+            }
+            if(Id==11 && now>=RecoveryMs)ClearIntent();
+            if(Id!=13 || Marks.Count==0 || now<ActiveMs)Execute(now,c,held);
+            if(Attack==null){State=Phase.Idle;PhaseEndMs=now;Angle=aim;From=To=0;return;}
+            if(Id==11 && now>=RecoveryMs){Marks.Clear();Pending=0;Buffered=0;}
+            if(now<ActiveMs){State=Phase.Startup;PhaseEndMs=ActiveMs;}
+            else if(now<RecoveryMs){State=Phase.Active;PhaseEndMs=RecoveryMs;}
+            else if(now<OpenMs){State=Phase.Recovery;PhaseEndMs=OpenMs;}
+            else {State=Phase.Link;PhaseEndMs=EndMs;}
+            double duration=RecoveryMs-ActiveMs;
+            From=duration<=0?0:Mathf.Clamp01((float)((now-ActiveMs)/duration));
+            To=duration<=0?0:Mathf.Clamp01((float)((now+BattleClock.StepMs-ActiveMs)/duration));
+            if(To>0 && From==0){State=Phase.Active;PhaseEndMs=RecoveryMs;}
+            if(Id==11)
+            {
+                if(now<=ActiveMs)sheathFace=Mathf.Sign(Dir(aim).x);
+                Angle=ClampAim(aim);
+            }
+            else if(Id==10 && From==0)
+                Angle=cast.Aim+Mathf.Clamp(Mathf.DeltaAngle(cast.Aim,aim),-cast.Rules.CorrectAngle,cast.Rules.CorrectAngle);
+            else if(From==0 && Id!=10 && Id!=13 && Id!=15)
+                Angle=Id==14?ClampAim(aim):aim;
+        }
+        float ClampAim(float a)=>Dir(a).x*sheathFace>=0?a:(a<0?-90:90);
+        void Start(int id,double t,TrainingConfig c)
+        {
+            var m=Rules.Get(id);
+            Attack=id<=2?c.Find(100100+id):m;
+            Snapshot=c;
+            Angle=id is 14 or 15?ClampAim(Aim):Aim;
+            cast=new Cast(random.Next(),c,Rules,Attack,Level,Origin,Angle);
+            StartMs=t;
+            double scale=1000d/c.AttackSpeed;
+            ActiveMs=t+(id==10?250:Attack.StartupMs*scale);
+            RecoveryMs=ActiveMs+(id==11?3000:id==15?200:Attack.ActiveMs*scale);
+            if(id==9)
+            {
+                cast.Count=Mathf.CeilToInt(Spirit/Rules.BlueCost);
+                RecoveryMs=ActiveMs+cast.Count*Rules.BlueIntervalMs*scale;
+                SetLevel(2,t);
+            }
+            if(id is 8 or 9 or 10)Spirit=0;else Spirit-=Attack.Cost;
+            OpenMs=RecoveryMs+Attack.RecoveryMs*scale;
+            EndMs=OpenMs+(id==11?0:Attack.ReturnDelayMs);
+            Success=false;
+            if(id==11)nextMarkMs=t;
+            if(id==11)sheathFace=Mathf.Sign(Dir(Aim).x);
+            if(id!=13)Marks.Clear();
+            if(id==10)cast.Vector=Grounded?Vector2.left*Mathf.Sign(Dir(Aim).x):-Dir(Aim);
+            if(id==15){cast.DueMs=RecoveryMs+500;delayed.Add(cast);}
+            ClearIntent();
+            Log(t,$"cast {Attack.Id:D7}");
         }
 
-        // Only the training branch competes for RMB. C+RMB reuses thrust until module 08.
-        public void Recognize(Keys pressed, Keys held, double now, TrainingConfig c, double realMs)
+        public static Vector2 Dir(float angle)=>new Vector2(Mathf.Cos(angle*Mathf.Deg2Rad),Mathf.Sin(angle*Mathf.Deg2Rad));
+        public float Blade(float t)
         {
-            if (Pending != 0 && realMs > PendingUntilMs + 1e-6)
-            {
-                if (Pending == Keys.Secondary && now < EndMs) Queue(Pending, now, c);
-                else Log(now, "chord expired");
-                Pending = 0;
-            }
-            if ((pressed & Combo) != 0 && (Pending != 0 || (Attack?.Id == 100101 && now < EndMs)))
-            {
-                if (((held | pressed | Pending) & Combo) == Combo)
-                {
-                    Pending = 0;
-                    Queue(Combo, now, c);
-                    return;
-                }
-                if (Pending == 0)
-                {
-                    Pending = pressed & Combo;
-                    PendingUntilMs = realMs + c.ComboWindowMs;
-                    Log(now, "wait " + Pending);
-                }
-            }
-            if ((pressed & Keys.Primary) != 0 && now >= EndMs) Queue(Keys.Primary, now, c);
+            float sign=Mathf.Sign(Dir(Angle).x);
+            if(Id==3)return Angle+Mathf.Clamp(Mathf.DeltaAngle(Angle,90),-30,30)*Mathf.Clamp01(2*t-1);
+            if(Id==4)return 90+sign*(t-.5f)*270;
+            return Angle+(Attack.PhysicalType=="Slash"?sign*Attack.Arc*(.5f-t):0);
         }
-
-        public void Tick(double now, TrainingConfig c, Keys pressed, Keys held, float aim, double? realMs=null)
-        {
-            if (pressed != 0) Log(now, "+" + pressed);
-            if (Buffered != 0 && (now > BufferUntilMs || (Buffered != Keys.Primary && now >= EndMs)))
-            {
-                Log(now,"expired " + Buffered);
-                Buffered = 0;
-            }
-            Recognize(pressed, held, now, c, realMs ?? now);
-            if (now >= EndMs) Attack = null;
-            if (Buffered != 0 && Pending == 0 && now >= OpenMs)
-            {
-                var move = c.Find(Buffered == Keys.Primary ? 100101 : 100102);
-                if (Spirit >= move.Cost || Infinite)
-                {
-                    Attack = move;
-                    Snapshot = c;
-                    Spirit = Infinite ? 100 : Spirit - move.Cost;
-                    StartMs = now;
-                    double scale = 1000d / c.AttackSpeed;
-                    ActiveMs = now + move.StartupMs * scale;
-                    RecoveryMs = ActiveMs + move.ActiveMs * scale;
-                    OpenMs = RecoveryMs + move.RecoveryMs * scale;
-                    EndMs = OpenMs + move.ReturnDelayMs;
-                    ledger.BeginCast();
-                    Angle = aim;
-                    Log(now, $"cast {move.Id:D7}");
-                    Buffered = 0;
-                }
-                else if (!waiting) { Log(now,"low spirit"); waiting = true; }
-            }
-            if (Attack == null) { State = Phase.Idle; PhaseEndMs = now; return; }
-            if (now < ActiveMs) { State = Phase.Startup; PhaseEndMs = ActiveMs; Angle = aim; }
-            else if (now < RecoveryMs) { State = Phase.Active; PhaseEndMs = RecoveryMs; }
-            else if (now < OpenMs) { State = Phase.Recovery; PhaseEndMs = OpenMs; }
-            else { State = Phase.Link; PhaseEndMs = EndMs; }
-            From = Mathf.Clamp01((float)((now - ActiveMs) / (RecoveryMs - ActiveMs)));
-            To = Mathf.Clamp01((float)((now + BattleClock.StepMs - ActiveMs) / (RecoveryMs - ActiveMs)));
-            if (To > 0 && From == 0)
-            {
-                Angle = aim;
-                // This step already swept the first part of the active interval.
-                State = Phase.Active;
-                PhaseEndMs = RecoveryMs;
-            }
-        }
-
-        public static Vector2 Dir(float angle) => new Vector2(Mathf.Cos(angle*Mathf.Deg2Rad), Mathf.Sin(angle*Mathf.Deg2Rad));
-        public float Blade(float t) => Angle + (Attack.PhysicalType == "Slash" ?
-            Mathf.Sign(Dir(Angle).x) * Attack.Arc * (.5f - t) : 0);
-
         static float Distance(Vector2 offset, float angle, float length)
         {
             var dir = Dir(angle);
@@ -129,37 +156,28 @@ namespace Jimi
         public bool Contact(Vector2 offset, float radius)
         {
             float length = Attack.Length * .001f;
+            if(Id==3 && To<=.5f)return Distance(offset,Angle,length*2*To)<=radius+Attack.Radius*.001f;
+            if(Id==8)
+            {
+                var d=Dir(Angle);
+                offset+=Vector2.Perpendicular(d)*(.5f*Vector2.Dot(offset,Vector2.Perpendicular(d)));
+            }
             if (Attack.PhysicalType == "Pierce")
-                return Distance(offset, Angle, length) <= radius + Attack.Radius * .001f;
+                return Distance(offset, Angle, length*To) <= radius + Attack.Radius * .001f;
             float delta = Mathf.Abs(Mathf.DeltaAngle(Blade((From+To)*.5f), Mathf.Atan2(offset.y, offset.x)*Mathf.Rad2Deg));
-            return delta <= Attack.Arc*(To-From)*.5f ? offset.magnitude <= length + radius :
+            return delta <= Mathf.Abs(Blade(To)-Blade(From))*.5f ? offset.magnitude <= length + radius :
                 Mathf.Min(Distance(offset,Blade(From),length),Distance(offset,Blade(To),length)) <= radius;
         }
 
-        public static int Damage(TrainingConfig source, Move move, TrainingConfig target, bool crit)
+        public static int Damage(TrainingConfig source, Move move, TrainingConfig target, bool crit,double multiplier=1,int? value=null)
         {
             int flesh = move.PhysicalType == "Slash" ? target.Slash : target.Pierce;
             if (flesh <= 0) return 0; // immortal target, healing pending
-            double result = source.ATK * (move.MotionValue / 1000d) * Math.Max(0,1 + source.DamageBonus / 1000d)
+            double result = multiplier * source.ATK * ((value??move.MotionValue) / 1000d) * Math.Max(0,1 + source.DamageBonus / 1000d)
                 * (crit ? 1 + Math.Max(0, source.CritDamage) / 1000d : 1) * (flesh / 1000d)
                 * Math.Max(0,1 + target.Taken / 1000d) * (1 - Math.Min(target.Reduction,target.DamageReductionCap) / 1000d);
             return result <= 0 ? 0 : (int)Math.Max(1,Math.Round(result,MidpointRounding.AwayFromZero));
         }
 
-        public void Resolve(double now, Vector2 origin, float radius, TrainingConfig config, TrainingTarget target)
-        {
-            if (Attack == null || To <= From || !Contact(target.Center-origin,radius)) return;
-            if (!ledger.TryHit(target.Id,1,1,1,Snapshot.CritRate,target.Mode==TargetMode.Invincible,
-                out bool critical,out bool gain)) return;
-            target.Critical = critical;
-            target.LastHitMs = now;
-            target.LastDamage = target.Mode == TargetMode.Normal ? Damage(Snapshot,Attack,config,critical) : 0;
-            target.Total += target.LastDamage;
-            target.Hits++;
-            if (Hits++ == 0) FirstHitMs = now;
-            Total += target.LastDamage;
-            if (gain) Spirit = Mathf.Min(100,Spirit + Attack.Gain);
-            Log(now, $"hit {target.Id}   {target.LastDamage}" + (critical ? " !" : ""));
-        }
     }
 }

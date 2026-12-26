@@ -14,6 +14,7 @@ namespace Jimi
             Reach=1.32f;
             Slash=false;
             if (sword.Free) return;
+            if(sword.Id==11){Angle=sword.Face>0?-155:-25;Pull=1;return;}
 
             var move=sword.Attack;
             Slash=move.PhysicalType=="Slash";
@@ -122,7 +123,7 @@ namespace Jimi
             float length=(sword.Attack?.Length??1550)*.001f;
             Vector2 grip=origin+forward*(pose.Drive*.29f-pose.Pull*.42f)+Vector2.up*(pose.Slash?.16f:-.08f)*pose.Pull;
             Vector2 tip=origin+d*pose.Reach-forward*.42f*pose.Pull;
-            if(pose.Trail>0 && pose.Slash) DrawSlash(origin,length,pose.Trail);
+            if(pose.Trail>0 && pose.Slash && sword.Id is not (9 or 13 or 15)) DrawSlash(origin,length,pose.Trail);
             Line(shoulder,grip,Ink(0x263552),.14f);
             Vector2 guard=grip+d*.26f;
             var blade=art["Katana"];

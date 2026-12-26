@@ -22,6 +22,7 @@ namespace Jimi
         TargetMode firstMode;
         public const float Radius = .46f;
         TrainingConfig config;
+        CombatRules rules;
         Runner player;
         Katana sword;
         BattleClock clock;
@@ -78,8 +79,20 @@ namespace Jimi
             try
             {
                 var next = Parse(reload ? File.ReadAllText(WorkspaceConfig()) : Resources.Load<TextAsset>("Training").text);
-                var map = new[]{next.Left,next.Right,next.Jump,next.Drop,next.Primary,next.Secondary,next.Special}
+                var combat=CombatRules.Load(reload?File.ReadAllText(Path.Combine(Path.GetDirectoryName(WorkspaceConfig()),"Combat.json")):Resources.Load<TextAsset>("Combat").text);
+                if(next.Jump=="w|leftCtrl|rightCtrl")next.Jump="w|space";
+                var map = new[]{next.Left,next.Right,next.Jump,next.Drop,next.Primary,next.Secondary,next.Special,
+                    combat.Guard,combat.Dodge,combat.SheatheA,combat.SheatheB}
                     .Select(keys=>keys.Split('|').Select(Bind).ToArray()).ToArray();
+                rules=combat;
+                if(sword!=null)
+                {
+                    sword.Rules=rules;sword.ClearIntent();
+                    var body=sword.Body;
+                    body.MaxHP=next.MaxHP;body.MaxStamina=next.MaxStamina;
+                    body.HP=Math.Min(body.HP,body.MaxHP);
+                    body.Stamina=Math.Min(body.Stamina,body.MaxStamina);
+                }
                 bindings = map;
                 config = next;
                 ResetControls();
@@ -105,7 +118,8 @@ namespace Jimi
         {
             player = new Runner();
             clock = new BattleClock();
-            sword = new Katana(config.Seed);
+            sword = new Katana(config.Seed,rules){Body=new Defense(config)};
+            shots.Clear();pattern=0;nextStrike=rules.AttackPeriodMs;
             ticks = 0;
             targets = dual
                 ? new[]{new TrainingTarget(1,.90f,firstMode), new TrainingTarget(2,2f)}
@@ -132,6 +146,7 @@ namespace Jimi
                 case 9: paused = !paused; held=timeline.Flush(); break;
                 case 10: stepRequested = paused; break;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+                case 12: practice=!practice;shots.Clear();nextStrike=Now+rules.AttackPeriodMs;break;
                 case 11:
                     try
                     {
@@ -152,7 +167,7 @@ namespace Jimi
             if (k.escapeKey.wasPressedThisFrame) { menu = !menu; held=timeline.Flush(); return; }
             if (menu) { held=timeline.Flush(); return; }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            for (int i=0;i<11;i++)
+            for (int i=0;i<12;i++)
                 if (k[(Key)((int)Key.F1+i)].wasPressedThisFrame) Tool(i+1);
 #endif
             double frameMs=RealMs-inputEpochMs;
@@ -172,15 +187,19 @@ namespace Jimi
             Vector2 mouse = Mouse.current.position.ReadValue();
             Vector2 delta = new Vector2(mouse.x,Screen.height-mouse.y)-ScreenPoint(Origin);
             if (delta.magnitude > config.DeadZone*.001f*Unit) aim = Mathf.Atan2(-delta.y,delta.x)*Mathf.Rad2Deg;
-            sword.Tick(Now,config,Keys.None,held,aim,cutoffMs);
+            sword.Cursor=Origin+new Vector2(delta.x,-delta.y)/Unit;
             int dir = (held & (Keys.Left|Keys.Right)) switch
             {
                 Keys.Left => -1, Keys.Right => 1, Keys.None => 0, _ => lastDir
             };
             previous = player.Foot;
-            player.Tick(config,Now,dir,(pressed&Keys.Jump)!=0,(held&Keys.Jump)!=0,(pressed&Keys.Drop)!=0,
-                (held&Keys.Drop)!=0,sword.Free,sword.Free ? 1 : sword.Attack.MoveRatio*.001f);
-            foreach (var target in targets) sword.Resolve(Now,Origin,Radius,config,target);
+            sword.Origin=Origin;sword.Grounded=player.Grounded;sword.Direction=dir;
+            sword.Tick(Now,config,pressed&Keys.Jump,held,aim,cutoffMs);
+            sword.MovePlayer(player,config,Now,pressed,held);
+            sword.ResolveAll(Now,Origin,config,targets);
+            bool success=sword.Success;
+            PracticeStep();
+            if(!success && sword.Success)PlayCounter();
             lift = Mathf.Max(0,player.Foot.y-5.5f);
             ticks++;
             pressed = 0;
