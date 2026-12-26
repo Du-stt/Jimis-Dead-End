@@ -43,11 +43,11 @@ namespace Jimi
         }
 
         // Only the training branch competes for RMB. C+RMB reuses thrust until module 08.
-        void Recognize(Keys pressed, Keys held, double now, TrainingConfig c)
+        public void Recognize(Keys pressed, Keys held, double now, TrainingConfig c, double realMs)
         {
-            if (Pending != 0 && now > PendingUntilMs + 1e-6)
+            if (Pending != 0 && realMs > PendingUntilMs + 1e-6)
             {
-                if (Pending == Keys.Secondary && now < EndMs) Queue(Pending, PendingUntilMs, c);
+                if (Pending == Keys.Secondary && now < EndMs) Queue(Pending, now, c);
                 else Log(now, "chord expired");
                 Pending = 0;
             }
@@ -62,14 +62,14 @@ namespace Jimi
                 if (Pending == 0)
                 {
                     Pending = pressed & Combo;
-                    PendingUntilMs = now + c.ComboWindowMs;
+                    PendingUntilMs = realMs + c.ComboWindowMs;
                     Log(now, "wait " + Pending);
                 }
             }
             if ((pressed & Keys.Primary) != 0 && now >= EndMs) Queue(Keys.Primary, now, c);
         }
 
-        public void Tick(double now, TrainingConfig c, Keys pressed, Keys held, float aim)
+        public void Tick(double now, TrainingConfig c, Keys pressed, Keys held, float aim, double? realMs=null)
         {
             if (pressed != 0) Log(now, "+" + pressed);
             if (Buffered != 0 && (now > BufferUntilMs || (Buffered != Keys.Primary && now >= EndMs)))
@@ -77,7 +77,7 @@ namespace Jimi
                 Log(now,"expired " + Buffered);
                 Buffered = 0;
             }
-            Recognize(pressed, held, now, c);
+            Recognize(pressed, held, now, c, realMs ?? now);
             if (now >= EndMs) Attack = null;
             if (Buffered != 0 && Pending == 0 && now >= OpenMs)
             {
@@ -107,7 +107,13 @@ namespace Jimi
             else { State = Phase.Link; PhaseEndMs = EndMs; }
             From = Mathf.Clamp01((float)((now - ActiveMs) / (RecoveryMs - ActiveMs)));
             To = Mathf.Clamp01((float)((now + BattleClock.StepMs - ActiveMs) / (RecoveryMs - ActiveMs)));
-            if (To > 0 && From == 0) Angle = aim;
+            if (To > 0 && From == 0)
+            {
+                Angle = aim;
+                // This step already swept the first part of the active interval.
+                State = Phase.Active;
+                PhaseEndMs = RecoveryMs;
+            }
         }
 
         public static Vector2 Dir(float angle) => new Vector2(Mathf.Cos(angle*Mathf.Deg2Rad), Mathf.Sin(angle*Mathf.Deg2Rad));

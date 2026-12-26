@@ -85,7 +85,7 @@ namespace Jimi
             GUIUtility.RotateAroundPivot(-sword.Angle,point);
             float size=length*Unit;
             GUI.color=Fade(White,strength);
-            GUI.DrawTexture(new Rect(point.x-size*.77f,point.y-size*.16f,size*.77f,size*.32f),spike);
+            GUI.DrawTexture(new Rect(point.x-size*.77f,point.y-size*.16f,size*.77f,size*.32f),art["Thrust"]??spike);
             GUI.matrix=matrix;
             GUI.color=Color.white;
         }
@@ -114,7 +114,7 @@ namespace Jimi
             var matrix=GUI.matrix;
             GUIUtility.RotateAroundPivot(lean*face*55,pivot);
             GUI.DrawTextureWithTexCoords(new Rect(pivot.x-Unit*.5f,pivot.y-height*Unit,Unit,height*Unit),
-                cat,new Rect(face<0?1:0,0,face,1));
+                art["Jimi"]??cat,new Rect(face<0?1:0,0,face,1));
             GUI.matrix=matrix;
 
             var d=Katana.Dir(pose.Angle);
@@ -124,11 +124,25 @@ namespace Jimi
             Vector2 tip=origin+d*pose.Reach-forward*.42f*pose.Pull;
             if(pose.Trail>0 && pose.Slash) DrawSlash(origin,length,pose.Trail);
             Line(shoulder,grip,Ink(0x263552),.14f);
-            Line(grip,tip,Ink(Outline),.105f);
-            Line(grip,tip,Color.Lerp(Ink(Silver),Ink(White),pose.Pull),.062f);
-            Line(grip-d*.15f,grip+d*.26f,Ink(Outline),.085f);
             Vector2 guard=grip+d*.26f;
-            Line(guard-normal*.12f,guard+normal*.12f,Ink(Steel),.056f);
+            var blade=art["Katana"];
+            if(blade)
+            {
+                var at=ScreenPoint(grip);
+                float width=Vector2.Distance(grip,tip)*Unit*256/230;
+                var axis=tip-grip;
+                GUIUtility.RotateAroundPivot(-Mathf.Atan2(axis.y,axis.x)*Mathf.Rad2Deg,at);
+                GUI.DrawTexture(new Rect(at.x-width*26/256,at.y-Unit*.1f,width,Unit*.2f),blade);
+                GUI.matrix=matrix;
+                guard=Vector2.Lerp(grip,tip,44f/230);
+            }
+            else
+            {
+                Line(grip,tip,Ink(Outline),.105f);
+                Line(grip,tip,Color.Lerp(Ink(Silver),Ink(White),pose.Pull),.062f);
+                Line(grip-d*.15f,grip+d*.26f,Ink(Outline),.085f);
+                Line(guard-normal*.12f,guard+normal*.12f,Ink(Steel),.056f);
+            }
             if(pose.Pull>.1f)
             {
                 Vector2 glint=Vector2.Lerp(guard,tip,pose.Pull);

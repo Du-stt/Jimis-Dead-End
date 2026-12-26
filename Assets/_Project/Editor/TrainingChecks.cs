@@ -13,9 +13,51 @@ namespace Jimi
             if (!ok) throw new Exception("Training failed: "+test);
         }
 
+        static void CheckPreview()
+        {
+            var art=new TrainingArt();
+            string root=Path.Combine(Application.temporaryCachePath,"TrainingPreview-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            string path=Path.Combine(root,"Jimi.png");
+            var sample=new Texture2D(128,128,TextureFormat.RGBA32,false);
+            try
+            {
+                Check(art.Reload(root)==0,"art fallback");
+                File.WriteAllBytes(path,sample.EncodeToPNG());
+                Check(art.Reload(root)==1 && art["Jimi"].width==128,"art preview");
+                var previous=art["Jimi"];
+                File.WriteAllBytes(path,new byte[16]);
+                bool rejected=false;
+                try { art.Reload(root); } catch(InvalidDataException) { rejected=true; }
+                Check(rejected && art["Jimi"]==previous,"keep old art");
+            }
+            finally
+            {
+                art.Clear();
+                UnityEngine.Object.DestroyImmediate(sample);
+                File.Delete(path);
+                Directory.Delete(root);
+            }
+        }
+
         [MenuItem("Jimi/Check training")]
         public static void Run()
         {
+            TrainingArtImporter.Check();
+            CheckPreview();
+            var events=new InputTimeline();
+            events.Record(2,0,true,5);
+            events.Record(2,1,true,6);
+            events.Record(2,0,false,8);
+            events.Record(2,1,false,9);
+            Check(!events.Take(4,out _) && events.Take(7,out var jump) && jump.Held==Keys.Jump &&
+                !events.Take(8,out _) && events.Take(9,out var up) && up.Held==Keys.None,"timestamp and multi-bind");
+            events.Record(1,0,true,10);
+            events.Record(0,0,true,11);
+            events.Record(0,0,false,12);
+            Check(events.Take(15,out var right) && right.Key==Keys.Right &&
+                events.Take(15,out var left) && left.Key==Keys.Left &&
+                events.Take(15,out var back) && back.Held==Keys.Right,"same frame direction order");
             foreach(int fps in new[]{30,60,144})
             {
                 var clock = new BattleClock();
@@ -169,6 +211,20 @@ namespace Jimi
             Press(960);
             var retract=new AttackPose(s,960,0);
             Check(retract.Drive<.25f && retract.Trail==0 && retract.Reach<pierce.Reach,"thrust recovery");
+            foreach(int delay in new[]{30,50,51})
+            {
+                s=new Katana(42);
+                Press(0,Keys.Primary);
+                s.Recognize(Keys.Special,Keys.Special,600,c,2400);
+                s.Recognize(Keys.Secondary,Keys.Secondary,600,c,2400+delay);
+                s.Tick(600,c,Keys.None,Keys.Secondary,0,2460);
+                Check(s.Attack.Id==(delay<=50 ? 100102 : 100101),"real-time chord "+delay);
+                if(delay<=50)
+                {
+                    Press(683);
+                    Check(s.State==Phase.Active && s.To>0 && s.PhaseEndMs==790,"first active sweep HUD");
+                }
+            }
             Debug.Log("JIMI CHECKS PASSED");
         }
 

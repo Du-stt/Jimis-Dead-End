@@ -42,7 +42,7 @@ namespace Jimi
             cat.Apply();
             spike=CreateSpike();
         }
-        void OnDestroy() { Destroy(cat); Destroy(sky); Destroy(spike); }
+        void OnDestroy() { art.Clear(); Destroy(cat); Destroy(sky); Destroy(spike); }
 
         void Block(Rect rect, Color color)
         {
@@ -76,23 +76,35 @@ namespace Jimi
             }
         }
 
+        bool DrawArt(string name,float x,float y,float width,float height)
+        {
+            var t=art[name];
+            if(!t) return false;
+            Vector2 at=ScreenPoint(new Vector2(x,y+height));
+            GUI.DrawTexture(new Rect(at.x,at.y,Unit*width,Unit*height),t);
+            return true;
+        }
+
         void Landscape()
         {
-            GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),sky);
-            // Gate and hanging banners
-            for(int i=-1;i<=1;i+=2)
+            GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),art["Backdrop"]??sky);
+            if(!DrawArt("Gate",-3.99f,0,5.28f,4.8f))
             {
-                float x=-1.45f+i*1.65f;
-                Box(x,0,.22f,4.45f,0x49263b);
-                Box(x,0,.28f,.95f,0x281f36);
-                Box(x+.19f,1,.035f,3.3f,0xba5445);
-                Box(x+.36f,2.35f,.36f,1.45f,0x912e36);
-                Box(x+.51f,2.62f,.055f,.89f,0xffb56b);
+                // Gate and hanging banners
+                for(int i=-1;i<=1;i+=2)
+                {
+                    float x=-1.45f+i*1.65f;
+                    Box(x,0,.22f,4.45f,0x49263b);
+                    Box(x,0,.28f,.95f,0x281f36);
+                    Box(x+.19f,1,.035f,3.3f,0xba5445);
+                    Box(x+.36f,2.35f,.36f,1.45f,0x912e36);
+                    Box(x+.51f,2.62f,.055f,.89f,0xffb56b);
+                }
+                Box(-3.56f,3.8f,4.45f,.14f,0x552538);
+                Box(-3.82f,4.35f,4.96f,.23f,0x913d3a);
+                Box(-3.95f,4.55f,5.2f,.18f,0x291e32);
+                Box(-1.54f,3.76f,.38f,.66f,0x2d2236);
             }
-            Box(-3.56f,3.8f,4.45f,.14f,0x552538);
-            Box(-3.82f,4.35f,4.96f,.23f,0x913d3a);
-            Box(-3.95f,4.55f,5.2f,.18f,0x291e32);
-            Box(-1.54f,3.76f,.38f,.66f,0x2d2236);
             for(int i=0;i<90;i++)
             {
                 float x=-9+i*.2f,h=Runner.Ground(x);
@@ -102,6 +114,7 @@ namespace Jimi
             }
             for(int i=1;i<=2;i++)
             {
+                if(DrawArt("Platform",3,2*i-.1875f,4,.1875f)) continue;
                 Box(3,2*i-.18f,4,.18f,0x302337);
                 Box(3,2*i-.055f,4,.055f,0xf4bd79);
                 for(int j=0;j<8;j++) Box(3+j*.5f,2*i-.18f,.025f,.125f,0x996150);
@@ -109,14 +122,23 @@ namespace Jimi
             foreach (var target in targets)
             {
                 float x=target.Center.x;
-                Box(x-.13f,0,.26f,1.25f,0x623744);
-                Box(x-.48f,0,.96f,.1f,0x352039);
-                Box(x-.54f,.58f,1.08f,.12f,0xc68451);
+                bool custom=DrawArt("Dummy",x-.54f,0,1.08f,1.25f);
+                if(!custom)
+                {
+                    Box(x-.13f,0,.26f,1.25f,0x623744);
+                    Box(x-.48f,0,.96f,.1f,0x352039);
+                    Box(x-.54f,.58f,1.08f,.12f,0xc68451);
+                }
                 int tint=target.Id==2 ? 0x146274 : target.Mode switch
                 {
                     TargetMode.Invincible => 0x7555bc, TargetMode.Guard => 0x34425c,
                     TargetMode.Immune => 0x787878, _ => 0xac3732
                 };
+                if(custom)
+                {
+                    Arc(target.Center,Radius,0,360,Now-target.LastHitMs<90?Color.white:Ink(tint),.04f);
+                    continue;
+                }
                 for(int i=0;i<4;i++)
                     Arc(target.Center,.4f-i*.115f,0,360,Now-target.LastHitMs<90 && i==0?Color.white:Ink(i%2==0?tint:0xffd48c),.125f);
             }
@@ -229,9 +251,10 @@ namespace Jimi
             Label(32,h-84,$"TRAINING   /   01      {(paused?"PAUSED":speed+"x")}     {(noticeTime>0?notice:"")}");
             if(inputs)
             {
-                Panel(22,125,398,315);
+                Panel(22,125,412,335);
                 double remaining=sword.Buffered==0?0:System.Math.Max(0,sword.BufferUntilMs-Now);
-                Label(36,137,$"{ticks}   {held}\n{sword.State}  {sword.PhaseEndMs-Now+BattleClock.StepMs:0} ms   wait {sword.Pending}\nBuffer {sword.Buffered}  {remaining:0} ms\n"+string.Join("\n",sword.History));
+                double phaseMs=System.Math.Max(0,sword.PhaseEndMs-Now);
+                Label(36,137,$"{ticks}   {held}\n{sword.State}  {phaseMs:0} ms   wait {sword.Pending}\nBuffer {sword.Buffered}  {remaining:0} ms\nBattle ms  /  R = real ms\n"+string.Join("\n",sword.History));
             }
             if(stats || shapes)
             {
@@ -258,7 +281,8 @@ namespace Jimi
                     firstMode=(TargetMode)(((int)firstMode+1)%4);
                     targets[0].Mode=firstMode;
                 }
-                sword.Infinite=GUI.Toggle(new Rect(w-320,512,240,28),sword.Infinite,"Infinite spirit");
+                sword.Infinite=GUI.Toggle(new Rect(w-320,512,140,28),sword.Infinite,"Infinite spirit");
+                if(!menu && GUI.Button(new Rect(w-176,508,136,28),"F11 Art")) Tool(11);
                 speed=GUI.HorizontalSlider(new Rect(w-320,540,260,25),speed,.1f,1);
             }
             if(menu)

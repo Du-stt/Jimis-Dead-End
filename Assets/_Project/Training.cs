@@ -16,6 +16,7 @@ namespace Jimi
                 new GameObject("Training").AddComponent<Training>();
         }
 
+        readonly TrainingArt art=new();
         TrainingTarget[] targets;
         bool dual;
         TargetMode firstMode;
@@ -65,22 +66,23 @@ namespace Jimi
 
         public static string ConfigPath => Path.Combine(Application.dataPath,"_Project/Resources/Training.json");
 
+        static string WorkspaceConfig()
+        {
+            if(Application.isEditor) return ConfigPath;
+            string root=Path.GetFullPath(Path.Combine(Application.dataPath,"../../.."));
+            return Directory.GetDirectories(root).Select(d=>Path.Combine(d,"Assets/_Project/Resources/Training.json")).Single(File.Exists);
+        }
+
         void LoadConfig(bool reload)
         {
             try
             {
-                string path = ConfigPath;
-                if (!Application.isEditor && reload)
-                {
-                    string root = Path.GetFullPath(Path.Combine(Application.dataPath,"../../.."));
-                    path = Directory.GetDirectories(root).Select(d=>Path.Combine(d,"Assets/_Project/Resources/Training.json")).Single(File.Exists);
-                }
-                var next = Parse(reload ? File.ReadAllText(path) : Resources.Load<TextAsset>("Training").text);
+                var next = Parse(reload ? File.ReadAllText(WorkspaceConfig()) : Resources.Load<TextAsset>("Training").text);
                 var map = new[]{next.Left,next.Right,next.Jump,next.Drop,next.Primary,next.Secondary,next.Special}
                     .Select(keys=>keys.Split('|').Select(Bind).ToArray()).ToArray();
                 bindings = map;
                 config = next;
-                pressed = held = Keys.None;
+                ResetControls();
                 Notify("CONFIG  /  OK");
             }
             catch (Exception e)
@@ -97,6 +99,7 @@ namespace Jimi
             LoadConfig(false);
             ResetFight();
             CreateArt();
+            art.Load();
         }
         void ResetFight()
         {
@@ -109,7 +112,8 @@ namespace Jimi
                 : new[]{new TrainingTarget(1,1.45f,firstMode)};
             stepRequested = false;
             previous = view = Vector2.zero;
-            held = pressed = Keys.None;
+            inputEpochMs=RealMs;
+            ResetControls();
             aim = lift = 0;
         }
 
@@ -125,8 +129,18 @@ namespace Jimi
                 case 6: ResetFight(); break;
                 case 7: speed = speed == .5f ? 1 : .5f; break;
                 case 8: speed = speed == .25f ? 1 : .25f; break;
-                case 9: paused = !paused; pressed = 0; break;
+                case 9: paused = !paused; held=timeline.Flush(); break;
                 case 10: stepRequested = paused; break;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                case 11:
+                    try
+                    {
+                        string folder=Path.Combine(Path.GetDirectoryName(WorkspaceConfig()),"TrainingArt");
+                        Notify("ART OK / "+art.Reload(folder)+" PNG");
+                    }
+                    catch(Exception e) { Notify("ART FAILED / "+e.Message); Debug.LogWarning(e); }
+                    break;
+#endif
             }
         }
 
@@ -135,44 +149,30 @@ namespace Jimi
             var k = Keyboard.current;
             if (k == null || Mouse.current == null) return;
             noticeTime -= Time.unscaledDeltaTime;
-            if (k.escapeKey.wasPressedThisFrame) { menu = !menu; pressed = 0; return; }
-            if (menu) return;
+            if (k.escapeKey.wasPressedThisFrame) { menu = !menu; held=timeline.Flush(); return; }
+            if (menu) { held=timeline.Flush(); return; }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            for (int i=0;i<10;i++)
+            for (int i=0;i<11;i++)
                 if (k[(Key)((int)Key.F1+i)].wasPressedThisFrame) Tool(i+1);
 #endif
-            float scale = Mathf.Min(Screen.width/1280f,Screen.height/720f);
-            Vector2 mouse = Mouse.current.position.ReadValue();
-            bool overTools = mouse.x > Screen.width-335*scale &&
-                (mouse.y<100*scale || (help && mouse.y>Screen.height-567*scale && mouse.y<Screen.height-285*scale));
-            Keys next = 0;
-            for (int i=0;i<bindings.Length;i++)
-            {
-                Keys bit = (Keys)(1<<i);
-                foreach (var button in bindings[i])
-                {
-                    if (overTools && button.device is Mouse) continue;
-                    if (button.isPressed) next |= bit;
-                    if (button.wasPressedThisFrame && (held & bit)==0)
-                    {
-                        pressed |= bit;
-                        if (i < 2) lastDir = i==0 ? -1 : 1;
-                    }
-                }
-            }
-            held = next;
+            double frameMs=RealMs-inputEpochMs;
             int count = clock.Advance(Math.Min(Time.unscaledDeltaTime,.25f)*1000,speed,paused,stepRequested);
             stepRequested = false;
-            for (int i=0;i<count;i++) Simulate();
+            for (int i=0;i<count;i++)
+            {
+                double behindMs=(count-1-i)*BattleClock.StepMs+clock.RemainderMs;
+                Simulate(paused ? frameMs : frameMs-behindMs/speed);
+            }
             view = paused || shapes ? player.Foot : Vector2.Lerp(previous,player.Foot,(float)(clock.RemainderMs/BattleClock.StepMs));
         }
 
-        void Simulate()
+        void Simulate(double cutoffMs)
         {
+            ReadControls(cutoffMs);
             Vector2 mouse = Mouse.current.position.ReadValue();
             Vector2 delta = new Vector2(mouse.x,Screen.height-mouse.y)-ScreenPoint(Origin);
             if (delta.magnitude > config.DeadZone*.001f*Unit) aim = Mathf.Atan2(-delta.y,delta.x)*Mathf.Rad2Deg;
-            sword.Tick(Now,config,pressed,held,aim);
+            sword.Tick(Now,config,Keys.None,held,aim,cutoffMs);
             int dir = (held & (Keys.Left|Keys.Right)) switch
             {
                 Keys.Left => -1, Keys.Right => 1, Keys.None => 0, _ => lastDir
