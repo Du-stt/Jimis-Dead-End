@@ -17,7 +17,7 @@ namespace Jimi
             public readonly List<TrainingTarget> Recorded=new();
             public Vector2 Origin,Vector;
             public float Aim;
-            public bool Success,Reward,Stopped;
+            public bool Success,Reward;
             public int Count,Sent;
             public double DueMs;
             public Cast(int seed,TrainingConfig config,CombatRules rules,Move attack,int level,Vector2 origin,float aim)
@@ -80,10 +80,11 @@ namespace Jimi
             if(To<=From || Id is 0 or 9 or 11 or 13)return;
             if(Id==15)
             {
-                Vector2 axis=Dir(Angle),offset=target.Center-Origin;
+                Vector2 path=origin-Origin,offset=target.Center-Origin;
+                Vector2 axis=path.sqrMagnitude>1e-8f?path.normalized:Dir(Angle);
                 float x=Vector2.Dot(offset,axis);
                 float y=Mathf.Abs(Vector2.Dot(offset,Vector2.Perpendicular(axis)));
-                var gap=new Vector2(x-Mathf.Clamp(x,0,(origin-Origin).magnitude),Mathf.Max(0,y-cast.Rules.DashWidth*.0005f));
+                var gap=new Vector2(x-Mathf.Clamp(x,0,path.magnitude),Mathf.Max(0,y-cast.Rules.DashWidth*.0005f));
                 if(!cast.Recorded.Contains(target) && gap.sqrMagnitude<=radius*radius)
                 {
                     cast.Recorded.Add(target);

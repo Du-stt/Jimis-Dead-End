@@ -36,11 +36,19 @@ namespace Jimi
             }
             else if(dash)delta=Dir(Angle)*cast.Skill.Travel*.001f*(To-From);
             else if(t<Body.PushEnd)delta=Vector2.right*Body.Push*.055f;
-            if(delta==Vector2.zero || (dash || retreat) && cast.Stopped)return;
+            if(delta==Vector2.zero)return;
             var dest=p.Foot+delta;
-            float ground=Runner.Ground(dest.x);
-            if((dash || retreat) && (Mathf.Abs(dest.x)>8.7f || dest.y<ground))cast.Stopped=true;
             dest.x=Mathf.Clamp(dest.x,-8.7f,8.7f);
+            float ground=Runner.Ground(dest.x);
+            // Remove only motion into the surface. Re-evaluate each step at corners.
+            if((dash || retreat) && dest.y<ground && dest.x>-6 && dest.x<-4)
+            {
+                // The ramp is x + y = -4 with unit normal (1,1)/sqrt(2).
+                float correction=(ground-dest.y)*.5f;
+                dest.x=Mathf.Min(-4,dest.x+correction);
+                ground=Runner.Ground(dest.x);
+                dest.y=ground;
+            }
             if(p.Grounded && p.Floor==0 && delta.y==0)dest.y=ground;
             p.Foot=dest;
             if(dest.y<=ground){p.Foot.y=ground;p.Grounded=true;p.Floor=0;}

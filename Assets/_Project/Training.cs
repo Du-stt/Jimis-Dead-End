@@ -58,6 +58,7 @@ namespace Jimi
 
         static ButtonControl Bind(string key)
         {
+            if (string.Equals(key,"space",StringComparison.OrdinalIgnoreCase)) return Keyboard.current.spaceKey;
             if (key == "MouseLeft") return Mouse.current.leftButton;
             if (key == "MouseRight") return Mouse.current.rightButton;
             if (key == "MouseBack") return Mouse.current.backButton;
@@ -171,6 +172,8 @@ namespace Jimi
                 if (k[(Key)((int)Key.F1+i)].wasPressedThisFrame) Tool(i+1);
 #endif
             double frameMs=RealMs-inputEpochMs;
+            // Reconcile missed key transitions without replaying timestamped edges.
+            timeline.SyncJump(bindings[2],frameMs);
             int count = clock.Advance(Math.Min(Time.unscaledDeltaTime,.25f)*1000,speed,paused,stepRequested);
             stepRequested = false;
             for (int i=0;i<count;i++)

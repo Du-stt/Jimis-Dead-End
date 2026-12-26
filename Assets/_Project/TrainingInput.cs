@@ -43,6 +43,13 @@ namespace Jimi
             events.Enqueue(new Edge(timeMs,key,held));
         }
 
+        public void SyncJump(ButtonControl[] buttons,double timeMs)
+        {
+            for(int j=0;j<buttons.Length;j++)
+                if(buttons[j].device is Keyboard)
+                    Record(2,j,buttons[j].isPressed,timeMs);
+        }
+
         public bool Take(double untilMs,out Edge edge)
         {
             edge=default;

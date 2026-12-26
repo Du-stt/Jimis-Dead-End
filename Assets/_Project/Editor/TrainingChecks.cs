@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using UnityEditor;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
@@ -227,8 +229,62 @@ namespace Jimi
                     Check(s.State==Phase.Active && s.To>0 && s.PhaseEndMs==980,"first active sweep HUD");
                 }
             }
+            MotionChecks(c);
             CombatChecks(c);
             Debug.Log("JIMI CHECKS PASSED");
+        }
+
+        static void MotionChecks(TrainingConfig c)
+        {
+            if(Application.isBatchMode)
+            {
+                var keyboard=InputSystem.AddDevice<Keyboard>();
+                try
+                {
+                    var buttons=new[]{keyboard.wKey,keyboard.spaceKey};
+                    var timeline=new InputTimeline();
+                    var player=new Runner();
+                    var sword=new Katana(2);
+                    for(int i=0;i<2;i++)
+                    {
+                        InputState.Change(keyboard,new KeyboardState(Key.Space));
+                        timeline.SyncJump(buttons,40*i);
+                        timeline.SyncJump(buttons,40*i+1);
+                        Check(timeline.Take(40*i+1,out var edge) && edge.Key==Keys.Jump && !timeline.Take(40*i+1,out _),"space press once");
+                        sword.Tick(40*i,c,edge.Key,edge.Held,0);
+                        sword.MovePlayer(player,c,40*i,edge.Key,edge.Held);
+                        Check(player.Used==i+1 && player.Velocity.y>0,"space jump "+i);
+                        InputState.Change(keyboard,new KeyboardState());
+                        timeline.SyncJump(buttons,40*i+20);
+                        Check(timeline.Take(40*i+20,out var up) && up.Held==0,"space release");
+                    }
+                }
+                finally { InputSystem.RemoveDevice(keyboard); }
+            }
+            Vector2 Dash(Vector2 start,float angle)
+            {
+                var runner=new Runner{Foot=start,Grounded=start.y==Runner.Ground(start.x)};
+                var s=new Katana(2);
+                s.Tick(0,c,Keys.Primary,Keys.Primary,angle);
+                s.Tick(300,c,Keys.SheathA|Keys.SheathB,0,angle);
+                s.Tick(660,c,Keys.Guard,Keys.Guard,angle);
+                Check(s.Id==15,"dash start");
+                for(int i=0;i<12;i++)
+                {
+                    double t=660+i*BattleClock.StepMs;
+                    if(i!=0)s.Tick(t,c,0,0,angle);
+                    s.MovePlayer(runner,c,t,0,0);
+                }
+                return runner.Foot;
+            }
+            var slide=Dash(Vector2.zero,-5);
+            Check(Mathf.Abs(slide.x-4.5f*Mathf.Cos(5*Mathf.Deg2Rad))<.001f && slide.y==0,"shallow ground slide");
+            var fall=Dash(Vector2.up,-30);
+            Check(Mathf.Abs(fall.x-4.5f*Mathf.Cos(30*Mathf.Deg2Rad))<.001f && fall.y==0,"land mid dash");
+            var wall=Dash(new Vector2(8.5f,0),30);
+            Check(Mathf.Abs(wall.x-8.7f)<.001f && Mathf.Abs(wall.y-2.25f)<.001f,"wall slide");
+            var ramp=Dash(new Vector2(-4.5f,.5f),-170);
+            Check(ramp.x<-5 && Mathf.Abs(ramp.y-Runner.Ground(ramp.x))<.001f,"ramp tangent");
         }
 
         static void CombatChecks(TrainingConfig c)
