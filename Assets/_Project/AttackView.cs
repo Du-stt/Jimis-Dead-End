@@ -1,0 +1,149 @@
+using UnityEngine;
+
+namespace Jimi
+{
+    // All pose values are cosmetic. Contact stays in the simulation's coordinate system.
+    public readonly struct AttackPose
+    {
+        public readonly float Angle, Pull, Drive, Trail, Reach;
+        public readonly bool Slash;
+        public AttackPose(Katana sword, double timeMs, float aim)
+        {
+            Angle=aim;
+            Pull=Drive=Trail=0;
+            Reach=1.32f;
+            Slash=false;
+            if (sword.Free) return;
+
+            var move=sword.Attack;
+            Slash=move.PhysicalType=="Slash";
+            float wind=Progress(timeMs,sword.StartMs,sword.ActiveMs);
+            float strike=Progress(timeMs,sword.ActiveMs,sword.RecoveryMs);
+            float recovery=Progress(timeMs,sword.RecoveryMs,sword.OpenMs);
+            float settle=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.18f,1,recovery));
+            float load=Mathf.SmoothStep(0,1,wind);
+            float release=Mathf.SmoothStep(0,1,strike*(Slash?1.55f:3.5f));
+            Pull=load*(1-release);
+            Drive=release*(1-settle);
+            Trail=strike>0 ? 1-Mathf.SmoothStep(0,1,recovery*1.95f) : 0;
+            float face=Mathf.Sign(Katana.Dir(sword.Angle).x);
+            float end=Slash ? sword.Blade(strike) : sword.Angle;
+            Angle=Mathf.Lerp(Mathf.Lerp(sword.Angle,end,load),sword.Angle,settle);
+            if (!Slash) Angle-=face*12*Pull;
+            Reach=Mathf.Lerp(1.32f,move.Length*.001f,Drive);
+        }
+
+        static float Progress(double now,double start,double end) =>
+            end<=start ? (now>=start?1:0) : Mathf.Clamp01((float)((now-start)/(end-start)));
+    }
+
+    public sealed partial class Training
+    {
+        Texture2D spike;
+
+        // A narrow, notched lance with a bright core and two trailing edges.
+        static Texture2D CreateSpike()
+        {
+            var texture=Canvas(256,64);
+            for(int x=0;x<256;x++)
+            for(int y=0;y<64;y++)
+            {
+                float u=x/255f, v=Mathf.Abs(y-31.5f)/32;
+                float edge=1-u-v;
+                Color color=Color.clear;
+                if(edge>=0 && u>.42f*(1-v))
+                    color=edge<.075f || u<.42f*(1-v)+.035f ? Ink(0x631f22) :
+                        edge<.18f ? Ink(0xff7020) : Ink(0xffdc55);
+                if(v<.085f*(1-u)+.018f) color=Color.white;
+                texture.SetPixel(x,y,color);
+            }
+            texture.Apply();
+            return texture;
+        }
+
+        static Color Fade(int rgb,float opacity)
+        {
+            var c=Ink(rgb);
+            c.a=Mathf.Clamp01(opacity);
+            return c;
+        }
+
+        void DrawThrust(Vector2 origin,float length,float strength)
+        {
+            Vector2 d=Katana.Dir(sword.Angle), n=new Vector2(-d.y,d.x);
+            var tip=origin+d*length;
+            Line(origin+d*.12f,tip,Fade(0xff8535,.42f*strength),.22f);
+            for(int side=-1;side<=1;side+=2)
+            {
+                Vector2 offset=n*(side*.105f*length);
+                Line(origin+offset+d*(.28f*length),origin+offset*.22f+d*(.89f*length),Fade(0xffdc72,strength),.035f);
+            }
+            var matrix=GUI.matrix;
+            var point=ScreenPoint(tip);
+            GUIUtility.RotateAroundPivot(-sword.Angle,point);
+            float size=length*Unit;
+            GUI.color=Fade(0xffffff,strength);
+            GUI.DrawTexture(new Rect(point.x-size*.77f,point.y-size*.16f,size*.77f,size*.32f),spike);
+            GUI.matrix=matrix;
+            GUI.color=Color.white;
+        }
+
+        void DrawSlash(Vector2 origin,float length,float strength)
+        {
+            float end=sword.Blade(sword.To);
+            float start=sword.Blade(Mathf.Max(0,sword.To-.82f*strength));
+            Arc(origin,length*.78f,start,end,Fade(0x2cd9fd,.32f*strength),length*.32f);
+            Arc(origin,length*.91f,start,end,Fade(0x43faff,.86f*strength),length*.13f);
+            Arc(origin,length*.98f,Mathf.Lerp(start,end,.22f),end,Fade(0xf4ffff,strength),length*.045f);
+            Arc(origin,length*.63f,Mathf.Lerp(start,end,.4f),end,Fade(0xc5ffff,strength),.038f);
+        }
+
+        void DrawPose(Vector2 origin,float face,AttackPose pose)
+        {
+            Vector2 forward=Katana.Dir(sword.Free?aim:sword.Angle);
+            float sway=Mathf.Sin(ticks*.32f)*.07f;
+            float lean=pose.Drive*(pose.Slash?.16f:.27f)-pose.Pull*.14f;
+            float height=1+Mathf.Abs(player.Velocity.x)*sway*.09f-.13f*pose.Pull-.09f*pose.Drive;
+            Vector2 shoulder=view+new Vector2(lean*face,height*.51f);
+            Vector2 scarf=shoulder+new Vector2(-face*(.85f+.45f*pose.Drive),sway+.12f+.16f*pose.Drive);
+            Line(shoulder,scarf,Ink(0xe83f3b),.1f);
+            Line(scarf,scarf+new Vector2(-face*.23f,sway-.09f),Ink(0xff7538),.06f);
+            var pivot=ScreenPoint(view);
+            var matrix=GUI.matrix;
+            GUIUtility.RotateAroundPivot(lean*face*55,pivot);
+            GUI.DrawTextureWithTexCoords(new Rect(pivot.x-Unit*.5f,pivot.y-height*Unit,Unit,height*Unit),
+                cat,new Rect(face<0?1:0,0,face,1));
+            GUI.matrix=matrix;
+
+            var d=Katana.Dir(pose.Angle);
+            var normal=new Vector2(-d.y,d.x);
+            float length=(sword.Attack?.Length??1550)*.001f;
+            Vector2 grip=origin+forward*(pose.Drive*.29f-pose.Pull*.42f)+Vector2.up*(pose.Slash?.16f:-.08f)*pose.Pull;
+            Vector2 tip=origin+d*pose.Reach-forward*.42f*pose.Pull;
+            if(pose.Trail>0 && pose.Slash) DrawSlash(origin,length,pose.Trail);
+            Line(shoulder,grip,Ink(0x263552),.14f);
+            Line(grip,tip,Ink(0x20213a),.105f);
+            Line(grip,tip,Color.Lerp(Ink(0xbfe8f3),Ink(0xffce57),pose.Pull),.062f);
+            Line(grip-d*.15f,grip+d*.26f,Ink(0x372036),.085f);
+            Vector2 guard=grip+d*.26f;
+            Line(guard-normal*.12f,guard+normal*.12f,Ink(0xffbf58),.056f);
+            if(pose.Pull>.1f)
+            {
+                Vector2 glint=Vector2.Lerp(guard,tip,pose.Pull);
+                Line(glint-normal*.15f,glint+normal*.15f,Fade(0xffef9a,pose.Pull),.045f);
+            }
+            if(pose.Trail>0 && !pose.Slash) DrawThrust(origin,length,pose.Trail);
+            foreach(var target in targets)
+            {
+                float age=(float)(Now-target.LastHitMs)/160;
+                if(age>=1 || target.LastDamage==0) continue;
+                for(int i=0;i<6;i++)
+                {
+                    var ray=Katana.Dir(30+i*60+target.Id*13);
+                    var start=target.Center+ray*(.13f+.52f*age);
+                    Line(start,start+ray*(.36f*(1-age)),Fade(i%2==0?0xffca4c:0xffffff,1-age),.052f);
+                }
+            }
+        }
+    }
+}

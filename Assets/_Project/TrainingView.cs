@@ -40,8 +40,9 @@ namespace Jimi
                 cat.SetPixel(x,15-y,index<0?Color.clear:Ink(colors[index]));
             }
             cat.Apply();
+            spike=CreateSpike();
         }
-        void OnDestroy() { Destroy(cat); Destroy(sky); }
+        void OnDestroy() { Destroy(cat); Destroy(sky); Destroy(spike); }
 
         void Block(Rect rect, Color color)
         {
@@ -117,7 +118,7 @@ namespace Jimi
                     TargetMode.Immune => 0x787878, _ => 0xac3732
                 };
                 for(int i=0;i<4;i++)
-                    Arc(target.Center,.4f-i*.115f,0,360,Now-target.LastHitMs<90?Color.white:Ink(i%2==0?tint:0xffd48c),.125f);
+                    Arc(target.Center,.4f-i*.115f,0,360,Now-target.LastHitMs<90 && i==0?Color.white:Ink(i%2==0?tint:0xffd48c),.125f);
             }
         }
 
@@ -126,27 +127,9 @@ namespace Jimi
             var p=view+Vector2.up*.5f;
             float angle=sword.Free?aim:sword.Angle;
             float face=Katana.Dir(angle).x<0?-1:1;
-            float sway=Mathf.Sin(ticks*.32f)*.07f;
-            Line(p,p+new Vector2(-face*.9f,sway+.14f),Ink(0xe83f3b),.09f);
-            var pt=ScreenPoint(view+Vector2.up*(1+Mathf.Abs(player.Velocity.x)*sway*.09f));
-            GUI.DrawTextureWithTexCoords(new Rect(pt.x-Unit*.5f,pt.y,Unit,Unit),cat,new Rect(face<0?1:0,0,face,1));
             var a=sword.Attack;
-            float reach=(a?.Length??1550)*.001f;
             bool live=a!=null && sword.To>sword.From;
-            if(!sword.Free)
-            {
-                angle=sword.Blade(sword.To);
-                if(live && a.PhysicalType=="Slash")
-                {
-                    Arc(p,reach*.88f,sword.Blade(Mathf.Max(0,sword.To-.45f)),angle,Ink(0x5ceadd),.13f);
-                    Arc(p,reach*.95f,sword.Blade(Mathf.Max(0,sword.To-.32f)),angle,Color.white,.05f);
-                }
-            }
-            var d=Katana.Dir(angle);
-            var normal=new Vector2(-d.y,d.x);
-            Line(p,p+d*reach*(live?1:.86f),live?Color.white:Ink(0xaceaf3),.055f);
-            Line(p,p+d*.36f,Ink(0x302137),.09f);
-            Line(p+d*.36f-normal*.12f,p+d*.36f+normal*.12f,Ink(0xffbf58),.05f);
+            DrawPose(p,face,new AttackPose(sword,Now,aim));
             if(!shapes)return;
             foreach(var target in targets)
                 Arc(target.Center,Radius,0,360,target.Mode==TargetMode.Guard?Color.magenta:new Color(1,.55f,0));
@@ -155,6 +138,9 @@ namespace Jimi
             Arc(p-Vector2.up*.25f,.25f,180,360,Color.green);
             for(int i=-1;i<=1;i+=2) Line(p+new Vector2(i*.25f,-.25f),p+new Vector2(i*.25f,.25f),Color.green);
             if(a==null || (!live && sword.State!=Phase.Startup))return;
+            float reach=a.Length*.001f;
+            var d=Katana.Dir(angle);
+            var normal=new Vector2(-d.y,d.x);
             Color color=live?Color.red:Color.yellow;
             if(a.PhysicalType=="Slash")
             {
@@ -192,6 +178,27 @@ namespace Jimi
             Panel(w-335,20,312,95);
             Label(w-320,31,$"HITS   {sword.Hits}       TOTAL   {sword.Total}");
             Label(w-320,60,$"DPS   {sword.Total*1000/ System.Math.Max(1000,Now-sword.FirstHitMs):0.0}     {sword.State}");
+            if(sword.Attack!=null)
+            {
+                double start=sword.State switch
+                {
+                    Phase.Startup=>sword.StartMs, Phase.Active=>sword.ActiveMs,
+                    Phase.Recovery=>sword.RecoveryMs, _=>sword.OpenMs
+                };
+                float progress=Mathf.Clamp01((float)((Now-start)/System.Math.Max(1,sword.PhaseEndMs-start)));
+                bool thrustReady=sword.State==Phase.Link && sword.Attack.Id==100101;
+                int tint=thrustReady?0x5ceadd:sword.State==Phase.Active?0xffffff:0xffbe57;
+                Block(new Rect(w-318,94,276,6),Ink(0x523954));
+                Block(new Rect(w-318,94,276*(thrustReady?1-progress:progress),6),Ink(tint));
+                if(thrustReady)
+                {
+                    var point=ScreenPoint(view+Vector2.up*1.54f)/scale;
+                    Panel(point.x-69,point.y-2,138,29);
+                    style.normal.textColor=Ink(0x5ceadd);
+                    Label(point.x-61,point.y,"RMB  THRUST");
+                    style.normal.textColor=Ink(0xffefcf);
+                }
+            }
             foreach(var target in targets)
             {
                 float age=(float)(Now-target.LastHitMs)*.001f;
@@ -209,12 +216,12 @@ namespace Jimi
                     Label(x+10,30,$"T{target.Id}   {target.Mode}\nHits  {target.Hits}\nTotal  {target.Total}");
                 }
             }
-            Label(32,h-85,"A D   MOVE      W / CTRL   JUMP x2      S   DROP");
-            Label(515,h-85,"LMB   SLASH   >   RMB   THRUST       ESC   PAUSE");
+            Label(32,h-43,"A D   MOVE      W / CTRL   JUMP x2      S   DROP");
+            Label(515,h-43,"LMB   SLASH   >   RMB   THRUST       ESC   PAUSE");
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if(!menu && GUI.Button(new Rect(w-195,h-92,155,38),"F1   /   TOOLS")) help=!help;
 #endif
-            Label(32,h-50,$"TRAINING   /   01      {(paused?"PAUSED":speed+"x")}     {(noticeTime>0?notice:"")}");
+            Label(32,h-84,$"TRAINING   /   01      {(paused?"PAUSED":speed+"x")}     {(noticeTime>0?notice:"")}");
             if(inputs)
             {
                 Panel(22,125,398,315);

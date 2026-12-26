@@ -148,6 +148,27 @@ namespace Jimi
             }
             ledger.BeginCast();
             Check(ledger.TryHit(1,1,1,1,0,false,out bool next,out bool reset) && !next && reset,"new cast");
+            // Check the visual clock against the same fixed-step boundaries used by combat.
+            s=new Katana(42);
+            c.Actions[1].Cost=0;
+            Press(0,Keys.Primary);
+            var wind=new AttackPose(s,75,0);
+            Check(wind.Angle>0 && wind.Angle<60 && wind.Pull>0 && wind.Trail==0,"slash windup");
+            Press(200);
+            Check(new AttackPose(s,200+BattleClock.StepMs,0).Trail>0,"slash arc");
+            Press(300);
+            var stop=new AttackPose(s,300,0);
+            Press(500);
+            var recover=new AttackPose(s,500,0);
+            Check(stop.Angle==-60 && recover.Angle>stop.Angle && recover.Drive<stop.Drive,"slash recovery");
+            Press(600,Keys.Secondary,Keys.Special);
+            Check(new AttackPose(s,680,0).Pull>.9f,"thrust pull");
+            Press(725);
+            var pierce=new AttackPose(s,725,0);
+            Check(!pierce.Slash && pierce.Drive==1 && pierce.Trail==1 && Mathf.Approximately(pierce.Reach,2.25f),"thrust extension");
+            Press(960);
+            var retract=new AttackPose(s,960,0);
+            Check(retract.Drive<.25f && retract.Trail==0 && retract.Reach<pierce.Reach,"thrust recovery");
             Debug.Log("JIMI CHECKS PASSED");
         }
 
