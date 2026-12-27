@@ -101,9 +101,11 @@ namespace Jimi
             var d=b-a;
             return (p-a-d*Mathf.Clamp01(Vector2.Dot(p-a,d)/Mathf.Max(1e-8f,d.sqrMagnitude))).magnitude;
         }
+        public double HelmFlashMs {get;private set;}=double.NegativeInfinity;
         void Generate(double now,TrainingTarget[] targets)
         {
             int spent=Math.Min(Level,Marks.Count);
+            if(spent>0)HelmFlashMs=now;
             for(int i=Marks.Count-spent;i<Marks.Count;i++)
             {
                 var a=Fork(cast);
@@ -126,7 +128,7 @@ namespace Jimi
         public void ResolveAll(double now,Vector2 origin,TrainingConfig c,TrainingTarget[] targets)
         {
             foreach(var target in targets)Resolve(now,origin,Training.Radius,c,target);
-            if(Id==13 && helmLanded && Marks.Count>0)Generate(now,targets);
+            if(Id==13 && helmLanded && now+1e-6>=ActiveMs && Marks.Count>0)Generate(now,targets);
             if(To>From && Id is 6 or 7 or 9 or 10)
             {
                 int due=Id==9?Math.Min(cast.Count,1+(int)(Math.Max(0,now-ActiveMs)*Snapshot.AttackSpeed/(1000d*cast.Rules.BlueIntervalMs))):Id==7?2:1;

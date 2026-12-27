@@ -119,6 +119,8 @@ namespace Jimi
                 Box(3,2*i-.055f,4,.055f,0xf4bd79);
                 for(int j=0;j<8;j++) Box(3+j*.5f,2*i-.18f,.025f,.125f,0x996150);
             }
+            float flash=1-Mathf.SmoothStep(0,1,(float)(Now-sword.HelmFlashMs)/105f);
+            if(flash>0)Block(new Rect(0,0,Screen.width,Screen.height),Fade(White,flash));
             foreach (var target in targets)
             {
                 float x=target.Center.x;

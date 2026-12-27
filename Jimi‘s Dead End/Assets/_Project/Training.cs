@@ -173,7 +173,7 @@ namespace Jimi
 #endif
             double frameMs=RealMs-inputEpochMs;
             // Reconcile missed key transitions without replaying timestamped edges.
-            timeline.SyncJump(bindings[2],frameMs);
+            timeline.SyncJump(bindings[2],frameMs,SpaceState());
             int count = clock.Advance(Math.Min(Time.unscaledDeltaTime,.25f)*1000,speed,paused,stepRequested);
             stepRequested = false;
             for (int i=0;i<count;i++)
@@ -199,6 +199,7 @@ namespace Jimi
             sword.Origin=Origin;sword.Grounded=player.Grounded;sword.Direction=dir;
             sword.Tick(Now,config,pressed&Keys.Jump,held,aim,cutoffMs);
             sword.MovePlayer(player,config,Now,pressed,held);
+            bladePath.Record(sword,sword.Origin,Origin);
             sword.ResolveAll(Now,Origin,config,targets);
             bool success=sword.Success;
             PracticeStep();

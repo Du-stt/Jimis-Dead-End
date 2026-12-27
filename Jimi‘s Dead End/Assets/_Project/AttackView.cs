@@ -22,7 +22,7 @@ namespace Jimi
             {
                 Slash=true;
                 float rise=Progress(timeMs,sword.StartMs,sword.HelmPeakMs);
-                float fall=Progress(timeMs,sword.HelmPeakMs,sword.ActiveMs);
+                float fall=Progress(timeMs,sword.HelmPeakMs,sword.HelmLandMs);
                 float cut=Mathf.SmoothStep(0,1,fall*2.25f);
                 float rest=Mathf.SmoothStep(0,1,Progress(timeMs,sword.RecoveryMs,sword.OpenMs));
                 float swing=Mathf.Lerp(-38,112,Mathf.SmoothStep(0,1,rise*1.32f))*(1-cut);
@@ -30,7 +30,7 @@ namespace Jimi
                 Pull=Mathf.Sin(rise*Mathf.PI*.5f)*(1-cut);
                 Drive=cut*(1-rest);
                 Reach=Mathf.Lerp(1.32f,move.Length*.001f,Mathf.Max(Pull,Drive));
-                Trail=cut*(1-Mathf.SmoothStep(0,1,rest*2.8f));
+                Trail=cut*(1-Mathf.SmoothStep(0,1,Progress(timeMs,sword.HelmLandMs,sword.HelmLandMs+160)));
                 return;
             }
             float wind=Progress(timeMs,sword.StartMs,sword.ActiveMs);
@@ -61,8 +61,38 @@ namespace Jimi
             end<=start ? (now>=start?1:0) : Mathf.Clamp01((float)((now-start)/(end-start)));
     }
 
+    // Sample the actual sweep path, including any sliding along terrain.
+    public sealed class BladePath
+    {
+        readonly System.Collections.Generic.List<(float Progress,Vector2 Center)> points=new(32);
+        public void Record(Katana sword,Vector2 before,Vector2 after)
+        {
+            if(sword.To<=sword.From)return;
+            if(sword.From==0 || points.Count==0)
+            {
+                points.Clear();
+                points.Add((sword.From,before));
+            }
+            points.Add((sword.To,after));
+        }
+
+        public Vector2 At(float progress,Vector2 fallback)
+        {
+            if(points.Count==0)return fallback;
+            int lo=0,hi=points.Count-1;
+            while(hi-lo>1)
+            {
+                int mid=(lo+hi)/2;
+                if(points[mid].Progress<=progress)lo=mid;else hi=mid;
+            }
+            var a=points[lo];var b=points[hi];
+            return Vector2.Lerp(a.Center,b.Center,Mathf.InverseLerp(a.Progress,b.Progress,progress));
+        }
+    }
+
     public sealed partial class Training
     {
+        readonly BladePath bladePath=new();
         // Keep base attacks neutral so special effects can own their accent colors.
         const int Outline=0x161616, Steel=0x929292, Silver=0xdadada, White=0xffffff;
         Texture2D spike;
@@ -118,20 +148,24 @@ namespace Jimi
         void DrawSlash(Vector2 origin,float length,float strength)
         {
             float end=sword.Blade(sword.To);
-            float start=sword.Blade(Mathf.Max(0,sword.To-.82f*Mathf.Sqrt(strength)));
-            DrawCrescent(origin,length*1.08f,start,end,strength);
+            float first=Mathf.Max(0,sword.To-.82f*Mathf.Sqrt(strength));
+            DrawCrescent(origin,length*1.08f,sword.Blade(first),end,strength,first);
         }
 
-        void DrawCrescent(Vector2 origin,float length,float start,float end,float strength)
+        void DrawCrescent(Vector2 origin,float length,float start,float end,float strength,float first=-1)
         {
             float span=Mathf.Abs(end-start);
             if(span<.1f)return;
             int count=Mathf.CeilToInt(span/4f);
             Vector2 a=Katana.Dir(start)*length;
+            Vector2 from=first<0?origin:bladePath.At(first,origin);
             for(int i=1;i<=count;i++)
             {
                 float u=(i-.5f)/count;
-                Vector2 b=Katana.Dir(Mathf.Lerp(start,end,(float)i/count))*length;
+                float t=(float)i/count;
+                float progress=Mathf.Lerp(first,sword.To,t);
+                Vector2 to=first<0?origin:bladePath.At(progress,origin);
+                Vector2 b=Katana.Dir(first<0?Mathf.Lerp(start,end,t):sword.Blade(progress))*length;
                 float width=AttackPose.TrailWidth(u,strength);
                 float edge=Mathf.Sqrt(width);
                 float light=Mathf.Sqrt(strength)*Mathf.SmoothStep(0,1,u*3);
@@ -139,13 +173,13 @@ namespace Jimi
                 void Band(float radius,float thickness,int color,float alpha)
                 {
                     if(thickness*Unit<.35f)return;
-                    Line(origin+a*radius,origin+b*radius,Fade(color,alpha),thickness);
+                    Line(from+a*radius,to+b*radius,Fade(color,alpha),thickness);
                 }
                 Band(1-.225f*width,length*.44f*width,Outline,.72f*light);
                 Band(1-.102f*width,length*.195f*width,Silver,.94f*light);
                 Band(1-.03f*edge,length*.06f*edge,White,light);
                 Band(1-.33f*width,.035f*edge,White,light*width);
-                a=b;
+                a=b;from=to;
             }
         }
 
@@ -156,8 +190,8 @@ namespace Jimi
             float raised=face>0?112:68;
             float sweep=Mathf.Lerp(raised,pose.Angle,1-life);
             DrawCrescent(origin,pose.Reach*1.08f,sweep,pose.Angle,life);
-            float drop=Mathf.Min(2.4f,Mathf.Max(0,sword.HelmPeakY-view.y));
-            float width=pose.Reach*life;
+            float drop=Mathf.Min(2.4f,Mathf.Max(0,sword.HelmPeakY-view.y))*Mathf.Sqrt(life);
+            float width=pose.Reach*AttackPose.TrailWidth(1,life);
             // A tapering curtain behind the horizontal blade, anchored at its tip.
             for(int i=0;i<12;i++)
             {
@@ -232,7 +266,7 @@ namespace Jimi
                 Vector2 glint=Vector2.Lerp(guard,tip,pose.Pull);
                 Line(glint-normal*.15f,glint+normal*.15f,Fade(White,pose.Pull),.045f);
             }
-            if(pose.Trail>0 && !pose.Slash) DrawThrust(origin,length,pose.Trail);
+            if(pose.Trail>0 && !pose.Slash) DrawThrust(bladePath.At(sword.To,origin),length,pose.Trail);
             foreach(var target in targets)
             {
                 float age=(float)(Now-target.LastHitMs)/160;

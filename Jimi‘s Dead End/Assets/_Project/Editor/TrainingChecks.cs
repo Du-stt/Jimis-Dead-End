@@ -263,6 +263,37 @@ namespace Jimi
                         timeline.SyncJump(buttons,40*i+20);
                         Check(timeline.Take(40*i+20,out var up) && up.Held==0,"space release");
                     }
+                    foreach(int source in new[]{0,1,2})
+                    {
+                        player=new Runner();sword=new Katana(2){Spirit=100};
+                        var path=new BladePath();
+                        void Tick(double t,Keys key)
+                        {
+                            var before=player.Foot;
+                            sword.Tick(t,c,key,key,0);
+                            sword.MovePlayer(player,c,t,key,key);
+                            path.Record(sword,before,player.Foot);
+                        }
+                        Tick(0,Keys.Special);Tick(500,Keys.Special);Tick(551,0);
+                        Tick(1120,Keys.Special);Tick(1171,0);
+                        Check(sword.Id==8,"roundslash before jump");
+                        double start=sword.StartMs;
+                        for(int j=1;j<=46;j++)Tick(start+j*BattleClock.StepMs,0);
+                        Check(player.Foot.x>2.99f && Mathf.Abs(path.At(.5f,Vector2.zero).x-1.5f)<.01f,"world path midpoint");
+                        double t=start+800;
+                        if(source==2)timeline.SyncJump(buttons,t,true);
+                        else
+                        {
+                            InputState.Change(keyboard,new KeyboardState(source==0?Key.Space:Key.W));
+                            timeline.SyncJump(buttons,t);
+                        }
+                        Check(timeline.Take(t,out var jump) && jump.Key==Keys.Jump,"jump after roundslash "+source);
+                        Tick(t,jump.Key);
+                        Check(player.Used==1 && player.Velocity.y>0,"roundslash jump velocity "+source);
+                        InputState.Change(keyboard,new KeyboardState());
+                        timeline.SyncJump(buttons,t+20,false);
+                        Check(timeline.Take(t+20,out var released) && released.Held==0,"release after roundslash");
+                    }
                 }
                 finally { InputSystem.RemoveDevice(keyboard); }
             }
@@ -329,6 +360,7 @@ namespace Jimi
             Sheathe();Step(700,l,hold);Step(760,0,hold);Step(30100);
             Check(s.Level==2 && s.LevelEndMs==75000,"natural level drop");
             Begin();Step(600,r);Step(651);Step(s.OpenMs,l);Check(s.Id==3,"rise");
+            c.HelmDelayMs=300;
             Sheathe();Step(700,k,l);Step(751,0,k|l);Step(755,r,k|l);
             Check(s.Id==13 && s.Marks.Count==1,"held left then mark then release");
             Step(s.HelmPeakMs);
@@ -338,17 +370,26 @@ namespace Jimi
             Check(jumper.Foot.y>0 && jumper.Foot.y<s.HelmPeakY && Mathf.Abs(new AttackPose(s,1120,0).Angle)<.01f &&
                 s.Hits==0 && s.Marks.Count==1,"helm horizontal descent");
             Step(1176);
-            Check(jumper.Grounded && jumper.Foot.y==0 && s.Columns.Count==1 && s.Hits==1,"helm landing gates column");
-            for(int i=1;i<5;i++)Step(1176+i*80);
+            Check(jumper.Grounded && jumper.Foot.y==0 && s.Hits==0 && s.Level==3,"helm landed, no early hit");
+            Step(1475);
+            Check(s.Marks.Count==1 && s.Hits==0 && new AttackPose(s,1475,0).Trail==0,"299ms hold");
+            Step(1476);
+            Check(s.Columns.Count==1 && s.Hits==1 && s.HelmFlashMs==1476,"300ms column and flash");
+            for(int i=1;i<5;i++)Step(1476+i*80);
             Check(s.Level==2 && s.Hits==5,"one mark from three levels");
             Sheathe();Step(700,l,hold);Step(751,0,hold);Step(755,r,k|l);Step(950);
             s.Interrupt(960);Step(1200);
             Check(s.Level==3 && s.Marks.Count==0 && s.Hits==0,"helm interrupted before landing");
+            Sheathe();Step(700,l,hold);Step(751,0,hold);Step(755,r,k|l);Step(1176);
+            s.Interrupt(1250);Step(1500);
+            Check(s.Level==3 && s.Hits==0 && s.Columns.Count==0,"interrupted in landing delay");
+            c.HelmDelayMs=0;
             point=new Vector2(5,3.5f);
             Sheathe();Step(700,l,hold);Step(751,0,hold);Step(755,r,k|l);Step(1176);
             Check(!jumper.Grounded && s.Hits==0 && s.ActiveMs>1176,"air helm waits for floor");
             Step(s.ActiveMs+1);
             Check(jumper.Grounded && jumper.Floor==1 && jumper.Foot.y==2 && s.Hits==1,"helm lands on deck");
+            c.HelmDelayMs=300;
             point=new Vector2(0,.5f);
             Sheathe();Step(700,Keys.Guard);Check(s.Id==15 && !s.Body.Guarding,"instant iai");
             s.Resolve(700,new Vector2(1,.55f),Training.Radius,c,target);s.Counter(710);Step(900);Step(1401);Check(s.Hits==1,"delayed iai");
@@ -360,8 +401,8 @@ namespace Jimi
             Check(s.Marks.Count==3,"three marks");
             Step(1200,l,hold);Step(1230,r,hold|l);
             Check(s.Id==13 && s.Marks.Count==3 && s.Level==3,"triple priority");
-            Step(1651);s.Interrupt(1652);
-            for(int i=1;i<7;i++)Step(1651+i*80);
+            Step(1651);Step(1951);s.Interrupt(1952);
+            for(int i=1;i<7;i++)Step(1951+i*80);
             Check(s.Hits==21 && s.Level==0,"overlap persists");
             s=new Katana(3){Spirit=100};s.SetLevel(3,0);Step(0,k);
             Check(s.Id==6 && s.Spirit==85,"spirit one");

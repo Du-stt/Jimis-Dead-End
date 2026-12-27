@@ -43,11 +43,14 @@ namespace Jimi
             events.Enqueue(new Edge(timeMs,key,held));
         }
 
-        public void SyncJump(ButtonControl[] buttons,double timeMs)
+        public void SyncJump(ButtonControl[] buttons,double timeMs,bool? physicalSpace=null)
         {
             for(int j=0;j<buttons.Length;j++)
-                if(buttons[j].device is Keyboard)
-                    Record(2,j,buttons[j].isPressed,timeMs);
+                if(buttons[j].device is Keyboard keyboard)
+                {
+                    bool held=buttons[j]==keyboard.spaceKey ? physicalSpace??buttons[j].isPressed : buttons[j].isPressed;
+                    Record(2,j,held,timeMs);
+                }
         }
 
         public bool Take(double untilMs,out Edge edge)
@@ -70,6 +73,20 @@ namespace Jimi
         InputTimeline timeline=new();
         double inputEpochMs;
         static double RealMs => Time.realtimeSinceStartupAsDouble*1000;
+
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern short GetAsyncKeyState(int key);
+#endif
+        bool? SpaceState()
+        {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            // Only poll the jump binding in the focused player, never outside gameplay.
+            if(Application.isFocused && System.Array.IndexOf(bindings[2],Keyboard.current.spaceKey)>=0)
+                return (GetAsyncKeyState(0x20)&0x8000)!=0;
+#endif
+            return null;
+        }
 
         void OnEnable() => InputSystem.onEvent+=Capture;
         void OnDisable() => InputSystem.onEvent-=Capture;

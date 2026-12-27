@@ -70,27 +70,36 @@ namespace Jimi
         }
         void DrawHelmBeam(Katana.Cast a)
         {
-            float u=Mathf.Clamp01((float)(Now-a.ColumnStartMs)/((a.Count-1)*80));
+            float age=Mathf.Clamp01((float)(Now-a.ColumnStartMs)/((a.Count-1)*80));
             float height=a.Rules.ColumnHeight*.001f;
             float width=a.Rules.ColumnWidth*.001f;
-            float progress=Mathf.SmoothStep(0,1,.08f+u*1.34f);
-            float life=1-Mathf.SmoothStep(0,1,(u-.58f)/.42f);
+            float progress=Mathf.SmoothStep(0,1,.08f+age*1.34f);
+            float life=1-Mathf.SmoothStep(0,1,(age-.58f)/.42f);
             var top=a.Origin+Vector2.up*(height*.5f);
             var head=top-Vector2.up*(height*progress);
-            var tail=Vector2.Lerp(top,head,1-life);
-            // One downward slash per mark. Damage ticks do not restart the beam.
-            Line(tail,head,Fade(Outline,.58f*life),width*.67f*life);
-            Line(tail,head,Fade(Silver,.72f*life),width*.42f*life);
-            Line(tail,head,Fade(White,life),width*.19f*life);
-            for(int side=-1;side<=1;side+=2)
+            // Keep the leading edge bright while the old end tapers and catches up.
+            float span=Mathf.Min(progress,.64f)*height*Mathf.Sqrt(life);
+            float front=width*AttackPose.TrailWidth(1,life);
+            for(int i=0;i<20;i++)
             {
-                var offset=Vector2.right*(side*width);
-                Line(tail+offset*.19f,head+offset*.19f,Fade(White,.9f*life),.045f*life);
-                var streak=offset*.39f;
-                Line(Vector2.Lerp(tail,head,side>0?.22f:.44f)+streak,head+streak,
-                    Fade(Silver,life),.04f*life);
-                Line(head+offset*.5f,head-Vector2.up*(width*.23f),Fade(White,life),.09f*life);
+                float u=i/20f;
+                float taper=1-Mathf.SmoothStep(0,1,(i+.5f)/20);
+                float size=front*taper;
+                if(size*Unit<.8f)break;
+                var a0=head+Vector2.up*(u*span);
+                var a1=head+Vector2.up*((i+1)/20f*span);
+                float alpha=life*Mathf.Sqrt(taper);
+                Line(a0,a1,Fade(Outline,.72f*alpha),size*.76f);
+                Line(a0,a1,Fade(Silver,.86f*alpha),size*.49f);
+                Line(a0,a1,Fade(White,alpha),size*.21f);
+                for(int side=-1;side<=1;side+=2)
+                {
+                    Vector2 offset=Vector2.right*(side*front*.31f);
+                    Line(a0+offset*(1-u),a1+offset*(.95f-u),Fade(White,alpha),.044f*alpha);
+                }
             }
+            for(int side=-1;side<=1;side+=2)
+                Line(head+Vector2.right*(side*front*.5f),head-Vector2.up*(front*.25f),Fade(White,life),.09f*life);
             float flash=1-Mathf.Clamp01(Mathf.Abs(progress-.5f)*3);
             var ray=Vector2.right*(width*flash);
             if(flash>0)Line(a.Origin-ray,a.Origin+ray,Fade(White,flash),.105f*flash);
@@ -126,8 +135,9 @@ namespace Jimi
             {
                 bool dash=sword.Id==15;
                 float life=1-Mathf.SmoothStep(0,1,(float)(Now-sword.RecoveryMs)/(dash?100:80));
+                var anchor=bladePath.At(sword.To,p);
                 if(life>0)
-                    Line(dash?sword.StartPoint:p,dash?p:p+Katana.Dir(sword.Angle+35)*1.7f,
+                    Line(dash?sword.StartPoint:anchor,dash?anchor:anchor+Katana.Dir(sword.Angle+35)*1.7f,
                         Fade(White,Mathf.Sqrt(life)),(dash?.095f:.075f)*AttackPose.TrailWidth(1,life));
             }
             for(int i=0;i<sword.Level;i++)

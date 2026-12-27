@@ -27,7 +27,7 @@ namespace Jimi
             AirJumpHeight, RiseMs, FallMs, MaxFallSpeed, ShortRatio, CoyoteMs, JumpBufferMs, DropRepeatMs, DeadZone;
         public int DamageReductionCap, Slash, Pierce, Taken, Reduction, Seed;
         public string Left, Right, Jump, Drop, Primary, Secondary, Special;
-        public int Id, MaxHP, ATK, MaxStamina, CritRate, CritDamage, AttackSpeed, MoveSpeed, DamageBonus;
+        public int Id, MaxHP, ATK, MaxStamina, CritRate, CritDamage, AttackSpeed, MoveSpeed, DamageBonus, HelmDelayMs;
         public Move[] Actions;
 
         public Move Find(int id) { return Array.Find(Actions, a => a.Id == id); }
