@@ -25,15 +25,15 @@ namespace Jimi
             {
                 Keys.Primary=>config.Primary,Keys.Secondary=>config.Secondary,Keys.Special=>config.Special,
                 Keys.Guard=>rules.Guard,Keys.SheathA=>rules.SheatheA,Keys.SheathB=>rules.SheatheB,
-                Keys.Foresight=>rules.ForesightKey,Keys.Sheathe=>rules.SheatheKey,_=>rules.Dodge
+                Keys.Foresight=>rules.ForesightKey,Keys.Sheathe=>rules.SheatheKey,Keys.Assist=>rules.AssistKey,_=>rules.Dodge
             };
             string result="";
-            foreach(var k in new[]{Keys.Special,Keys.Primary,Keys.Secondary,Keys.Guard,Keys.Dodge,Keys.SheathA,Keys.SheathB,Keys.Foresight,Keys.Sheathe})
+            foreach(var k in new[]{Keys.Special,Keys.Primary,Keys.Secondary,Keys.Guard,Keys.Dodge,Keys.SheathA,Keys.SheathB,Keys.Foresight,Keys.Sheathe,Keys.Assist})
             {
                 if((key&k)==0)continue;
                 if(result.Length>0)result+="+";
                 result+=KeyName(k).Replace("MouseLeft","LMB").Replace("MouseRight","RMB").Replace("MouseForward","M5")
-                    .Replace("MouseBack","M4").Replace("leftShift","Shift").Replace("|","/");
+                    .Replace("MouseBack","M4").Replace("leftCtrl","LCtrl").Replace("leftShift","Shift").Replace("|","/");
             }
             return result.ToUpperInvariant();
         }
@@ -74,13 +74,15 @@ namespace Jimi
                 float y=h-290;
                 Block(new Rect(w-410,y,388,182),new Color(.06f,.045f,.12f,.82f));
                 Text(w-398,y+7,$"{sword.Id:D2}   {names[sword.Id]}       Marks  {sword.Marks.Count}",0x5ceadd);
+                int assist=sword.AssistAction(config);
                 foreach(var entry in hintsByAction)
                 {
                     int id=entry.Key;
                     y+=24;
                     int color=!sword.Enough(id,config)?0xff7f77:b.Locked(Now) || Now<sword.Ready(id)?0x9994a3:
                         sword.Success && (id==8 || sword.Id==15)?0xffbe57:0xffffff;
-                    Text(w-398,y+10,entry.Value,color);
+                    string label=id==assist?entry.Value+"  |  "+Binding(Keys.Assist):entry.Value;
+                    Text(w-398,y+10,label,color);
                     Text(w-165,y+10,names[id],color);
                 }
             }

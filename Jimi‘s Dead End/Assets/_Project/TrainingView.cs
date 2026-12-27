@@ -254,7 +254,7 @@ namespace Jimi
                 Panel(22,125,412,335);
                 double remaining=sword.Buffered==0?0:System.Math.Max(0,sword.BufferUntilMs-Now);
                 double phaseMs=System.Math.Max(0,sword.PhaseEndMs-Now);
-                Label(36,137,$"{ticks}   {held}\n{sword.State}  {phaseMs:0} ms   wait {sword.Pending}\nBuffer {sword.Buffered}  {remaining:0} ms\nBattle ms  /  R = real ms\n"+string.Join("\n",sword.History));
+                Label(36,137,$"{ticks}   {held}\n{sword.State}  {phaseMs:0} ms   wait {sword.Pending}\nBuffer {(sword.AssistQueued?"Assist":sword.Buffered.ToString())}  {remaining:0} ms\nBattle ms  /  R = real ms\n"+string.Join("\n",sword.History));
             }
             if(stats || shapes)
             {

@@ -103,6 +103,7 @@ namespace Jimi
             }
             if(broken || behind) Guarding=false;
             if(!blocked&&!behind)return;
+            sword.CancelAssist();
             int raw=Scale(open.Damage,armor);
             int chip=Scale(guarded.Damage,broken?armor:2);
             bool blockWins=blocked && (!behind || chip>raw);

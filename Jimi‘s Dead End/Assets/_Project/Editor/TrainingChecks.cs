@@ -239,6 +239,7 @@ namespace Jimi
                 }
             }
             MotionChecks(c);
+            AssistChecks(c);
             CombatChecks(c);
             Debug.Log("JIMI CHECKS PASSED");
         }
@@ -325,6 +326,60 @@ namespace Jimi
             Check(Mathf.Abs(wall.x-8.7f)<.001f && Mathf.Abs(wall.y-2.25f)<.001f,"wall slide");
             var ramp=Dash(new Vector2(-4.5f,.5f),-170);
             Check(ramp.x<-5 && Mathf.Abs(ramp.y-Runner.Ground(ramp.x))<.001f,"ramp tangent");
+        }
+
+        static void AssistChecks(TrainingConfig c)
+        {
+            var events=new InputTimeline();
+            events.Record(13,0,true,1);events.Record(13,0,true,2);
+            Check(events.Take(2,out var edge) && edge.Key==Keys.Assist && !events.Take(2,out _),"one assist edge");
+            var s=new Katana(2);
+            void Press(double t,Keys key=Keys.Assist,Keys held=0)=>s.Tick(t,c,key,key|held,0);
+            var dummy=new TrainingTarget(1,.9f);
+            for(int i=0;i<9;i++)
+            {
+                Press(s.OpenMs);
+                Check(s.Id==(i==0?1:i%2==1?2:3),"assist light route "+i);
+                double t=s.ActiveMs+s.Attack.ActiveMs*.5;
+                Press(t,0);
+                s.Resolve(t,Vector2.up*.5f,Training.Radius,c,dummy);
+            }
+            Check(s.Spirit==84,"light loop gain");
+            Press(s.OpenMs);Check(s.Id==6 && s.Spirit==69,"open spirit chain");
+            Press(s.OpenMs);Check(s.Id==7 && s.Spirit==44,"continue spirit chain");
+            Press(s.OpenMs);Check(s.Id==8 && s.Spirit==0,"finish spirit chain");
+            Press(s.EndMs-10);Press(s.EndMs+1,0);Check(s.Id==0 && !s.AssistQueued,"wait for neutral");
+
+            s=new Katana(2){Spirit=79};Press(0);Press(s.OpenMs,0,Keys.Assist);
+            Check(s.Id==1 && s.Spirit==79,"hold and miss");
+            Press(600);Check(s.Id==2,"miss keeps light route");
+            Press(s.OpenMs-100);s.Spirit=80;Press(s.OpenMs,0);
+            Check(s.Id==6,"choose at link time");
+            s.Spirit=64;Press(s.OpenMs);Check(s.Id==6,"reserve finisher cost");
+            s.Spirit=65;Press(s.OpenMs+10,0);Check(s.Id==7,"remaining cost paid");
+            s.Spirit=39;Press(s.OpenMs);Check(s.Id==7,"no free finisher");
+            s.Spirit=40;Press(s.OpenMs+10,0);Check(s.Id==8,"exact finisher cost");
+
+            s=new Katana(2){Spirit=80};s.Rules.Get(6).Cost++;
+            Press(0);Check(s.Id==1,"cost from table");
+            s=new Katana(2){Spirit=100};s.SetLevel(3,0);
+            Press(0);Check(s.Id==1,"full level opener");
+            Press(s.OpenMs);Check(s.Id==4,"full level steel");
+            Press(s.OpenMs);Check(s.Id==5 && s.Level==3,"reserve levels");
+            s=new Katana(2){Spirit=1};Press(0);Press(300,Keys.Foresight);
+            s.Counter(320);s.Spirit=40;Press(s.RecoveryMs);Check(s.Id==8,"counter link");
+
+            s=new Katana(2);Press(0);s.Spirit=100;Press(480);Press(500,Keys.Secondary);
+            Press(510);Press(570,0);Check(s.Id==2,"manual beats assist during chord wait");
+            s=new Katana(2);Press(0);Press(480);
+            Check(s.AssistQueued,"early assist");
+            s.Body.BonusArmor=2;
+            s.Body.Receive(490,Vector2.zero,0,s,new(){new Strike(50,Vector2.right)});
+            Check(!s.AssistQueued,"armored hit cancels assist");
+            s=new Katana(2);Press(0);Press(400);Press(570,0);
+            Check(s.Id==1 && !s.AssistQueued,"assist expires");
+            Press(600,Keys.Assist|Keys.Sheathe);Press(s.ActiveMs,Keys.Assist);
+            Check(s.Id==11 && !s.AssistQueued,"manual sheath and no automatic mark");
         }
 
         static void CombatChecks(TrainingConfig c)

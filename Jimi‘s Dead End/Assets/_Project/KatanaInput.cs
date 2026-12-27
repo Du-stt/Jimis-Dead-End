@@ -4,6 +4,8 @@ namespace Jimi
     public sealed partial class Katana
     {
         const Keys L=Keys.Primary,R=Keys.Secondary,C=Keys.Special,S=Keys.SheathA|Keys.SheathB;
+        const int AssistIntent=17;
+        public bool AssistQueued=>Buffered==AssistIntent;
         int pendingFrom;
         double queuedMs;
         public double ResourceFlashMs;
@@ -56,6 +58,36 @@ namespace Jimi
         {
             Pending=0;Buffered=0;crossed=waiting=false;priority=0;
         }
+        public void CancelAssist()
+        {
+            if(AssistQueued)ClearIntent();
+        }
+
+        // Resolve only when the link opens. Hits, level decay or F5 may change the choice.
+        public int AssistAction(TrainingConfig c)
+        {
+            if(Body.Guarding || Body.HP<=0)return 0;
+            long finish=Rules.Get(8).Cost;
+            long remaining=Rules.Get(7).Cost+finish;
+            bool canOpen=Level<3 && Spirit>=Rules.Get(6).Cost+remaining;
+            int action=Id switch
+            {
+                0=>canOpen?6:1,
+                1=>Level==3?4:canOpen?6:2,
+                2=>canOpen?6:3,
+                3 or 14=>canOpen?6:2,
+                4=>5,
+                6 when Spirit>=remaining=>7,
+                7=>8,
+                10 when Success=>8,
+                _=>0
+            };
+            if(action==0 || !Enough(action,c))return 0;
+            foreach(var route in Routes(Id))
+                if(route.action==action)return action;
+            return 0;
+        }
+
         void QueueAction(int id,double t,TrainingConfig c,bool chord)
         {
             Pending=0;
@@ -76,7 +108,17 @@ namespace Jimi
         public void Recognize(Keys pressed,Keys held,double now,TrainingConfig c,double realMs)
         {
             if(Pending!=0 && realMs>PendingUntilMs)CommitSingle(now,c);
-            pressed&=L|R|C|S|Keys.Guard|Keys.Dodge|Keys.Foresight|Keys.Sheathe;
+            const Keys manual=L|R|C|S|Keys.Guard|Keys.Dodge|Keys.Foresight|Keys.Sheathe;
+            if((pressed&(manual|Keys.Jump|Keys.Drop))!=0 || (held&Keys.Guard)!=0)CancelAssist();
+            else if((pressed&Keys.Assist)!=0 && Body.HP>0 && !Body.Guarding && Pending==0 &&
+                (Buffered==0 || AssistQueued || now>BufferUntilMs) &&
+                (Id is 0 or 1 or 2 or 3 or 4 or 6 or 7 or 14 || Id==10 && Success))
+            {
+                ClearIntent();
+                Buffered=AssistIntent;
+                BufferUntilMs=now+c.NormalBufferMs;
+            }
+            pressed&=manual;
             if(pressed==0 || Body.HP<=0 || Id==11 && now>=RecoveryMs)return;
             int from=Pending==0?Id:pendingFrom;
             var all=Pending|pressed|held;
@@ -110,7 +152,7 @@ namespace Jimi
         void Execute(double now,TrainingConfig c,Keys held)
         {
             if(Buffered!=0 && now>BufferUntilMs){Log(now,"Expired "+Buffered);Buffered=0;}
-            if(Buffered!=0 && !Enough(Buffered,c))ResourceFlashMs=now+160;
+            if(Buffered!=0 && !AssistQueued && !Enough(Buffered,c))ResourceFlashMs=now+160;
             if(Buffered==16 && (Body.Launched || now>=Ready(16)) &&
                 Body.Dodge(now,Direction!=0?Direction:UnityEngine.Mathf.Sign(Dir(Aim).x)))
             {
@@ -128,6 +170,12 @@ namespace Jimi
             }
             if(Body.Locked(now))return;
             if((freshKeys&Keys.Jump)!=0 && Free && priority<3)return;
+            if(AssistQueued)
+            {
+                int next=AssistAction(c);
+                if(next!=0 && now>=Ready(next))Start(next,now,c);
+                return;
+            }
             if(Buffered is >0 and <16 && now>=Ready(Buffered) && Enough(Buffered,c))
             {
                 Body.Guarding=false;
