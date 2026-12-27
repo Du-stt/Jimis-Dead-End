@@ -499,10 +499,15 @@ namespace Jimi
             Check(s.Level==2 && s.Hits==5,"one mark from three levels");
             Sheathe();Step(700,r,hold);Step(751,0,hold);Step(755,l,k);Step(950);
             s.Interrupt(960);Step(1200);
-            Check(s.Level==3 && s.Marks.Count==0 && s.Hits==0,"helm interrupted before landing");
+            Check(s.Level==2 && s.Marks.Count==0 && s.Hits==0,"helm interrupted before landing");
             Sheathe();Step(700,r,hold);Step(751,0,hold);Step(755,l,k);Step(1176);
             s.Interrupt(1250);Step(1500);
-            Check(s.Level==3 && s.Hits==0 && s.Columns.Count==0,"interrupted in landing delay");
+            Check(s.Level==2 && s.Hits==0 && s.Columns.Count==0,"interrupted in landing delay");
+            Sheathe();Step(700,r,hold);Step(751,0,hold);Step(755,l,k);
+            s.LevelEndMs=855;Step(1176);Step(1476);
+            Check(s.Level==1 && s.Columns.Count==1 && s.Columns[0].Level==3,"free level decays, snapshot held");
+            s.Interrupt(1477);Step(1526);
+            Check(s.Level==1 && s.Hits==1,"no second payment");
             c.HelmDelayMs=0;
             point=new Vector2(5,3.5f);
             Sheathe();Step(700,r,hold);Step(751,0,hold);Step(755,l,k);Step(1176);
@@ -536,7 +541,7 @@ namespace Jimi
             Check(s.Marks.Count==3,"three marks");
             Step(1230,l|r,hold);
             Check(s.Id==13 && s.Marks.Count==3 && s.Level==3,"triple priority");
-            Step(1651);Step(1951);s.Interrupt(1952);
+            s.LevelEndMs=1330;Step(1651);Check(s.Level==3,"reserve three");Step(1951);s.Interrupt(1952);
             Step(2000);Check(s.Hits==0,"interrupted sweep persists");
             for(int i=0;i<7;i++)
             {

@@ -6,7 +6,7 @@ namespace Jimi
 {
     public sealed partial class Katana
     {
-        public const int SweepMs=50,ColumnIntervalMs=80,ColumnFadeMs=110;
+        public const int SweepMs=50,ColumnFadeMs=110;
         public readonly ImpactEffects Impacts=new();
         public sealed class Cast
         {
@@ -18,10 +18,10 @@ namespace Jimi
             public readonly int Level;
             public readonly List<TrainingTarget> Recorded=new();
             public List<Vector2> Path;
-            public double LastPulseMs=>ColumnStartMs+SweepMs+(Count-1)*ColumnIntervalMs;
+            public double LastPulseMs=>ColumnStartMs+SweepMs+(Count-1)*Rules.HelmIntervalMs;
             public Vector2 Origin,Vector;
             public float Aim;
-            public bool Success,Reward;
+            public bool Success,Reward,Enhanced;
             public SpiritStage Stage;
             public int Count,Sent;
             public double DueMs,ColumnStartMs;
@@ -122,16 +122,17 @@ namespace Jimi
         public double HelmFlashMs {get;private set;}=double.NegativeInfinity;
         void Generate(double now)
         {
-            int spent=Math.Min(Level,Marks.Count);
+            int spent=reservedLevels;
             if(spent>0)HelmFlashMs=now;
             for(int i=Marks.Count-spent;i<Marks.Count;i++)
             {
                 var a=Fork(cast);
-                a.Origin=Marks[i];a.Count=spent==3?7:5;
+                a.Origin=Marks[i];a.Enhanced=spent==3;
+                a.Count=a.Enhanced?a.Rules.HelmTripleHits:a.Rules.HelmHits;
                 a.ColumnStartMs=now;a.DueMs=now+SweepMs;
                 Columns.Add(a);
             }
-            Marks.Clear();SetLevel(Level-spent,now);
+            PayHelm(now);
         }
         static void LockColumn(Cast a,TrainingTarget[] targets)
         {
@@ -178,8 +179,8 @@ namespace Jimi
                 while(a.Sent<a.Count && now+1e-6>=a.DueMs)
                 {
                     if(a.Sent==0)LockColumn(a,targets);
-                    foreach(var target in a.Recorded)Hit(a,now,c,target,a.Sent);
-                    a.Sent++;a.DueMs+=ColumnIntervalMs;
+                    foreach(var target in a.Recorded)Hit(a,now,c,target,a.Sent,value:a.Enhanced?a.Rules.HelmEnhanced:a.Move.MotionValue);
+                    a.Sent++;a.DueMs+=a.Rules.HelmIntervalMs;
                 }
                 if(now>=a.LastPulseMs+ColumnFadeMs)Columns.RemoveAt(i);
             }

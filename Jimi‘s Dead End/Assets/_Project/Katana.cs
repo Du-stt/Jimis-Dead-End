@@ -51,8 +51,17 @@ namespace Jimi
             LevelEndMs=Level==0?0:now+(Level==1?Rules.Level1Ms:Level==2?Rules.Level2Ms:Rules.Level3Ms);
             if(Id!=13)while(Marks.Count>Level)Marks.RemoveAt(0);
         }
+        int reservedLevels;
+        void PayHelm(double now)
+        {
+            if(reservedLevels==0)return;
+            SetLevel(Level-reservedLevels,now);
+            reservedLevels=0;
+            Marks.Clear();
+        }
         public void Interrupt(double now,bool dead=false)
         {
+            PayHelm(now);
             Attack=null;State=Phase.Idle;OpenMs=EndMs=RecoveryMs=PhaseEndMs=now;
             Marks.Clear();ClearIntent();Success=false;From=To=0;
             if(dead){SetLevel(0,now);Spirit=0;BuffEndMs=0;}
@@ -76,7 +85,7 @@ namespace Jimi
             Body??=new Defense(c);
             if(Body.HP<=0){ClearIntent();return;}
             Body.Advance(now);
-            while(Level>0 && now>=LevelEndMs) SetLevel(Level-1,LevelEndMs);
+            while(Level>reservedLevels && now>=LevelEndMs) SetLevel(Level-1,LevelEndMs);
             while(regenMs>0 && regenMs<=now && regenMs<=BuffEndMs){Spirit=Math.Min(100,Spirit+2);regenMs+=500;}
             if(Infinite)Spirit=100;
             Recognize(pressed,held,now,c,realMs??now);
@@ -145,7 +154,7 @@ namespace Jimi
             StartMs=t;
             double scale=1000d/c.AttackSpeed;
             ActiveMs=t+(id==10?250:Attack.StartupMs*scale);
-            if(id==13)PlanHelm();
+            if(id==13){reservedLevels=Marks.Count;PlanHelm();}
             RecoveryMs=ActiveMs+(id==11?3000:id==15?200:Attack.ActiveMs*scale);
             if(id==9)
             {
