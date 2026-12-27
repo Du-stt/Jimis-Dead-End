@@ -16,15 +16,27 @@ namespace Jimi
             {
                 yield return (Keys.Guard,15);
                 yield return (C|L|R,13);
-                yield return (C|L,12);
+                yield return (C|L,13);
+                yield return (C|R,12);
+                yield return (R,15);
                 yield return (L,14);
                 yield return (C,15);
                 yield break;
             }
-            if(from is 1 or 2 or 3 or 4 or 6 or 7 or 13 or 14)yield return (C|R,10);
-            if(from!=0 && from!=14 && (from!=15 || Success)) yield return (S,11);
+            if(from is 1 or 2 or 3 or 4 or 6 or 7 or 13 or 14)
+            {
+                yield return (C|R,10);
+                yield return (Keys.Foresight,10);
+            }
+            if(from!=0 && from!=14 && (from!=15 || Success))
+            {
+                yield return (S,11);
+                yield return (Keys.Sheathe,11);
+            }
             if(from==1 || from==7)yield return (L|R,from==1?4:9);
-            if(from==0 || from==2)yield return (L,from==0?1:3);
+            int left=from switch {0=>1,1=>4,2=>3,4=>5,7=>9,_=>0};
+            if(left!=0)yield return (L,left);
+            if(from==2)yield return (R,3);
             if(from is 0 or 1 or 3 or 14)yield return (R,2);
             int special=from switch
             {
@@ -59,12 +71,12 @@ namespace Jimi
             var keys=Pending;
             Pending=0;
             foreach(var (key,id) in Routes(pendingFrom))
-                if((keys&key)==key){QueueAction(id,now,c,id==12);break;}
+                if((keys&key)==key){QueueAction(id,now,c,false);break;}
         }
         public void Recognize(Keys pressed,Keys held,double now,TrainingConfig c,double realMs)
         {
             if(Pending!=0 && realMs>PendingUntilMs)CommitSingle(now,c);
-            pressed&=L|R|C|S|Keys.Guard|Keys.Dodge;
+            pressed&=L|R|C|S|Keys.Guard|Keys.Dodge|Keys.Foresight|Keys.Sheathe;
             if(pressed==0 || Body.HP<=0 || Id==11 && now>=RecoveryMs)return;
             int from=Pending==0?Id:pendingFrom;
             var all=Pending|pressed|held;
@@ -76,10 +88,10 @@ namespace Jimi
             foreach(var (key,id) in Routes(from))
             {
                 if((key&pressed)==0 || id==15 && key==Keys.Guard)continue;
-                bool chord=id is 4 or 9 or 10 or 11 or 12 or 13;
-                if(chord && (all&key)!=key){wait=true;continue;}
-                if(id==12){wait=true;break;}
-                if(!chord && wait)break;
+                bool chord=key is Keys.Foresight or Keys.Sheathe || ((int)key&((int)key-1))!=0;
+                if((all&key)!=key){wait=true;continue;}
+                // Left alone and both buttons give the same steel/blue action.
+                if(!chord && wait && id is not (4 or 9))break;
                 if(!chord && (pressed&Keys.Dodge)!=0 && from!=11){QueueAction(16,now,c,false);return;}
                 if(id==13 && Marks.Count==0){ClearIntent();return;}
                 QueueAction(id,now,c,chord);return;
@@ -93,7 +105,6 @@ namespace Jimi
             {
                 if(Pending==0){pendingFrom=from;PendingUntilMs=realMs+c.ComboWindowMs;}
                 Pending|=pressed;
-                if(from==11 && (all&(C|L))==(C|L))Pending|=C|L;
             }
         }
         void Execute(double now,TrainingConfig c,Keys held)

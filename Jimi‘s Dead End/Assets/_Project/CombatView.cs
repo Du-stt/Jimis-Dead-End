@@ -24,18 +24,34 @@ namespace Jimi
             string KeyName(Keys k)=>k switch
             {
                 Keys.Primary=>config.Primary,Keys.Secondary=>config.Secondary,Keys.Special=>config.Special,
-                Keys.Guard=>rules.Guard,Keys.SheathA=>rules.SheatheA,_=>rules.SheatheB
+                Keys.Guard=>rules.Guard,Keys.SheathA=>rules.SheatheA,Keys.SheathB=>rules.SheatheB,
+                Keys.Foresight=>rules.ForesightKey,Keys.Sheathe=>rules.SheatheKey,_=>rules.Dodge
             };
             string result="";
-            for(int i=4;i<11;i++)
+            foreach(var k in new[]{Keys.Special,Keys.Primary,Keys.Secondary,Keys.Guard,Keys.Dodge,Keys.SheathA,Keys.SheathB,Keys.Foresight,Keys.Sheathe})
             {
-                var k=(Keys)(1<<i);
                 if((key&k)==0)continue;
                 if(result.Length>0)result+="+";
                 result+=KeyName(k).Replace("MouseLeft","LMB").Replace("MouseRight","RMB").Replace("MouseForward","M5")
                     .Replace("MouseBack","M4").Replace("leftShift","Shift").Replace("|","/");
             }
             return result.ToUpperInvariant();
+        }
+        readonly System.Collections.Generic.Dictionary<int,string> hintsByAction=new();
+        int hintFrom=-1;
+        bool hintSuccess;
+        CombatRules hintRules;
+        void RefreshHints()
+        {
+            if(hintFrom==sword.Id && hintSuccess==sword.Success && hintRules==rules)return;
+            hintFrom=sword.Id;hintSuccess=sword.Success;hintRules=rules;
+            hintsByAction.Clear();
+            foreach(var (key,id) in sword.Routes(hintFrom))
+            {
+                string label=Binding(key);
+                if(hintsByAction.TryGetValue(id,out var other))label=other+"  |  "+label;
+                hintsByAction[id]=label;
+            }
         }
         void CombatHud(float w,float h,GUIStyle style)
         {
@@ -54,15 +70,17 @@ namespace Jimi
             if(practice)Text(w/2-100,122,$"F12   {new[]{"STRIKE","SHOT","LAUNCH"}[pattern%3]}   {(nextStrike-Now)*.001:0.00}s",0xffbf60);
             if(hints && !help && !menu)
             {
+                RefreshHints();
                 float y=h-290;
-                Block(new Rect(w-322,y,300,182),new Color(.06f,.045f,.12f,.82f));
-                Text(w-309,y+7,$"{sword.Id:D2}   {names[sword.Id]}       Marks  {sword.Marks.Count}",0x5ceadd);
-                foreach(var (key,id) in sword.Routes(sword.Id))
+                Block(new Rect(w-410,y,388,182),new Color(.06f,.045f,.12f,.82f));
+                Text(w-398,y+7,$"{sword.Id:D2}   {names[sword.Id]}       Marks  {sword.Marks.Count}",0x5ceadd);
+                foreach(var entry in hintsByAction)
                 {
+                    int id=entry.Key;
                     y+=24;
                     int color=!sword.Enough(id,config)?0xff7f77:b.Locked(Now) || Now<sword.Ready(id)?0x9994a3:
                         sword.Success && (id==8 || sword.Id==15)?0xffbe57:0xffffff;
-                    Text(w-309,y+10,Binding(key),color);
+                    Text(w-398,y+10,entry.Value,color);
                     Text(w-165,y+10,names[id],color);
                 }
             }

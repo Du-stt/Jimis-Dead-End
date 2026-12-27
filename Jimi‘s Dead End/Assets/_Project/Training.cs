@@ -83,7 +83,7 @@ namespace Jimi
                 var combat=CombatRules.Load(reload?File.ReadAllText(Path.Combine(Path.GetDirectoryName(WorkspaceConfig()),"Combat.json")):Resources.Load<TextAsset>("Combat").text);
                 if(next.Jump=="w|leftCtrl|rightCtrl")next.Jump="w|space";
                 var map = new[]{next.Left,next.Right,next.Jump,next.Drop,next.Primary,next.Secondary,next.Special,
-                    combat.Guard,combat.Dodge,combat.SheatheA,combat.SheatheB}
+                    combat.Guard,combat.Dodge,combat.SheatheA,combat.SheatheB,combat.ForesightKey,combat.SheatheKey}
                     .Select(keys=>keys.Split('|').Select(Bind).ToArray()).ToArray();
                 rules=combat;
                 if(sword!=null)

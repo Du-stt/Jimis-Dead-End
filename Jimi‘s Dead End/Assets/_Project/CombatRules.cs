@@ -10,7 +10,7 @@ namespace Jimi
     }
     [Serializable] public class CombatRules
     {
-        public string Guard,Dodge,SheatheA,SheatheB;
+        public string Guard,Dodge,SheatheA,SheatheB,ForesightKey,SheatheKey;
         public int ColumnWidth,ColumnHeight,DashWidth,ForesightRecoverRatio,TestMotionValue,StaggerThreshold,StaggerRatio;
         public int BlueCost,BlueIntervalMs,ReflectRatio,ReflectSpeed,CorrectAngle,GainRatio,AttackPeriodMs,TestDamage;
         public Skill[] Skills;

@@ -243,7 +243,8 @@ namespace Jimi
             }
             CombatHud(w,h,style);
             Label(32,h-43,"A D   MOVE      W / SPACE   JUMP x2      S   DROP");
-            Label(515,h-43,"R   GUARD    SHIFT   ROLL    F12   DRILL    ESC   MENU");
+            Label(478,h-43,$"{Binding(Keys.Foresight)}  FORESIGHT   {Binding(Keys.Sheathe)}  SHEATHE   {Binding(Keys.Guard)}  GUARD   {Binding(Keys.Dodge)}  ROLL");
+            Label(w-244,h-43,"F12   DRILL    ESC   MENU");
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if(!menu && GUI.Button(new Rect(w-195,h-92,155,38),"F1   /   TOOLS")) help=!help;
 #endif

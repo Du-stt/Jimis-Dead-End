@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Jimi
 {
     public enum Phase { Idle, Startup, Active, Recovery, Link }
-    [Flags] public enum Keys { None=0, Left=1, Right=2, Jump=4, Drop=8, Primary=16, Secondary=32, Special=64, Guard=128, Dodge=256, SheathA=512, SheathB=1024 }
+    [Flags] public enum Keys { None=0, Left=1, Right=2, Jump=4, Drop=8, Primary=16, Secondary=32, Special=64, Guard=128, Dodge=256, SheathA=512, SheathB=1024, Foresight=2048, Sheathe=4096 }
 
     public sealed partial class Katana
     {

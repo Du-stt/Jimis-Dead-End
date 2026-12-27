@@ -60,6 +60,10 @@ namespace Jimi
             Check(events.Take(15,out var right) && right.Key==Keys.Right &&
                 events.Take(15,out var left) && left.Key==Keys.Left &&
                 events.Take(15,out var back) && back.Held==Keys.Right,"same frame direction order");
+            var aliases=new InputTimeline();
+            aliases.Record(11,0,true,1);aliases.Record(12,0,true,2);
+            Check(aliases.Take(2,out var qEdge) && qEdge.Key==Keys.Foresight &&
+                aliases.Take(2,out var vEdge) && vEdge.Key==Keys.Sheathe,"alias binding indices");
             foreach(int fps in new[]{30,60,144})
             {
                 var clock = new BattleClock();
@@ -347,6 +351,29 @@ namespace Jimi
                 Begin();Step(300,hold|shift);Check(s.Id==11,"sheathe");
                 Step(660,0,hold);Check(s.Id==11,"held C");
             }
+            // Scheme A aliases follow exactly the original route and resource gates.
+            const Keys q=Keys.Foresight,v=Keys.Sheathe;
+            s=new Katana(2){Spirit=100};Step(0,q);Step(50,v);
+            Check(s.Id==0,"no neutral aliases");
+            Begin();s.Spirit=0;Step(300,q);Check(s.Id==1 && s.Buffered==10,"Q respects cost");
+            Begin();Step(300,q);Check(s.Id==10 && s.Spirit==0,"Q foresight");
+            Begin();Step(300,v);Step(660);Check(s.Id==11,"V sheathe");
+            Step(700,r);Step(750);Check(s.Id==11,"right waits for C");
+            Step(751);Check(s.Id==15,"right iai");
+            Sheathe();Step(700,k);Step(751);Check(s.Id==15,"single C iai");
+            Sheathe();Step(700,r);Step(730,k);Check(s.Id==11 && s.Marks.Count==1,"right then C");
+            Step(850,l);Step(880,k);Check(s.Id==13 && s.Marks.Count==1,"left then C");
+            Sheathe();Step(700,l,hold);Step(760);Check(s.Id==11 && s.Marks.Count==0,"no mark no fallback");
+            Sheathe();Step(700,r,hold);Step(820,r,hold);Step(940,r,hold);Step(990,l,hold);
+            Check(s.Id==13 && s.Marks.Count==3,"held C right right right left");
+            Begin();Step(600,l);Check(s.Id==4,"left steel");Step(s.OpenMs,l);Check(s.Id==5,"left spin");
+            Begin();s.Spirit=9;Step(600,l);Step(s.OpenMs,l);Check(s.Id==4,"spin still costs 10");
+            s=new Katana(2);Step(0,r);Step(450,r);Step(501);
+            Check(s.Id==3,"right rise");Step(s.OpenMs,r);Step(s.OpenMs+51);Check(s.Id==2,"right thrust loop");
+            s=new Katana(2){Spirit=41};s.SetLevel(3,0);Step(0,k);Step(500,k);Step(551);Step(1120,l);
+            Check(s.Id==9 && s.Level==2,"left blue flurry");
+            s=new Katana(2){Spirit=80};s.SetLevel(3,0);Step(0,k);Step(500,k);Step(551);Step(1120,k|l|r);
+            Check(s.Id==10,"foresight beats blue");
             Begin();Step(600,shift);Step(610,hold,shift);Check(s.Body.Rolling(611) && s.Id==0,"shift first");
             Begin();Step(600,hold|shift|r);Check(s.Id==10,"foresight wins");
             s.Body.Receive(620,point,0,s,new(){new Strike(50,Vector2.right){Virtual=true}});
@@ -357,12 +384,12 @@ namespace Jimi
             Check(s.Waves.Count==1 && s.Waves[0].Reflected && s.Waves[0].Center.x>0,"reverse projectile");
             Begin();Step(400,r);Step(456,Keys.Guard);Step(470);Step(701);
             Check(s.Id==0 && s.Buffered==0 && s.Pending==0,"guard clears thrust");
-            Sheathe();Step(700,l,hold);Step(760,0,hold);Step(30100);
+            Sheathe();Step(700,r,hold);Step(760,0,hold);Step(30100);
             Check(s.Level==2 && s.LevelEndMs==75000,"natural level drop");
             Begin();Step(600,r);Step(651);Step(s.OpenMs,l);Check(s.Id==3,"rise");
             c.HelmDelayMs=300;
-            Sheathe();Step(700,k,l);Step(751,0,k|l);Step(755,r,k|l);
-            Check(s.Id==13 && s.Marks.Count==1,"held left then mark then release");
+            Sheathe();Step(700,k,r);Step(751,0,k|r);Step(755,l,k|r);
+            Check(s.Id==13 && s.Marks.Count==1,"held right then mark then release");
             Step(s.HelmPeakMs);
             Check(!jumper.Grounded && jumper.Foot.y>2 && s.Columns.Count==0 && s.Level==3,"helm rise without consuming marks");
             Check(new AttackPose(s,s.HelmPeakMs,0).Angle>90,"helm raised blade");
@@ -382,15 +409,15 @@ namespace Jimi
                 Check(s.Hits==i+1 && s.Columns[0].Sent==i+1,"stationary pulse "+i);
             }
             Check(s.Level==2 && s.Hits==5,"one mark from three levels");
-            Sheathe();Step(700,l,hold);Step(751,0,hold);Step(755,r,k|l);Step(950);
+            Sheathe();Step(700,r,hold);Step(751,0,hold);Step(755,l,k);Step(950);
             s.Interrupt(960);Step(1200);
             Check(s.Level==3 && s.Marks.Count==0 && s.Hits==0,"helm interrupted before landing");
-            Sheathe();Step(700,l,hold);Step(751,0,hold);Step(755,r,k|l);Step(1176);
+            Sheathe();Step(700,r,hold);Step(751,0,hold);Step(755,l,k);Step(1176);
             s.Interrupt(1250);Step(1500);
             Check(s.Level==3 && s.Hits==0 && s.Columns.Count==0,"interrupted in landing delay");
             c.HelmDelayMs=0;
             point=new Vector2(5,3.5f);
-            Sheathe();Step(700,l,hold);Step(751,0,hold);Step(755,r,k|l);Step(1176);
+            Sheathe();Step(700,r,hold);Step(751,0,hold);Step(755,l,k);Step(1176);
             Check(!jumper.Grounded && s.Hits==0 && s.ActiveMs>1176,"air helm waits for floor");
             Step(s.ActiveMs+1);
             Check(jumper.Grounded && jumper.Floor==1 && jumper.Foot.y==2 && s.Hits==0,"helm lands on deck");
@@ -417,9 +444,9 @@ namespace Jimi
             Check(s.Id==14 && s.BuffEndMs>0,"iai buff");
             Sheathe();Step(700,l,hold);Step(730,r,hold|l);Step(790);
             Check(s.Id==11 && s.Marks.Count==0,"empty triple");
-            for(int i=0;i<3;i++){Step(800+i*120,l,hold);Step(855+i*120,0,hold);}
+            for(int i=0;i<3;i++){Step(800+i*120,r,hold);Step(855+i*120,0,hold);}
             Check(s.Marks.Count==3,"three marks");
-            Step(1200,l,hold);Step(1230,r,hold|l);
+            Step(1230,l|r,hold);
             Check(s.Id==13 && s.Marks.Count==3 && s.Level==3,"triple priority");
             Step(1651);Step(1951);s.Interrupt(1952);
             Step(2000);Check(s.Hits==0,"interrupted sweep persists");

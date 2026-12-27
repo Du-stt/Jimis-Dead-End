@@ -23,7 +23,7 @@ namespace Jimi
         }
         readonly Queue<Edge> events=new();
         readonly HashSet<(int,int)> down=new();
-        readonly int[] counts=new int[11];
+        readonly int[] counts=new int[13];
         Keys held;
 
         public void Record(int index,int binding,bool active,double timeMs)
