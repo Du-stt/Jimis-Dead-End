@@ -12,6 +12,7 @@ class Export
     static readonly XNamespace X = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     static readonly TrainingConfig Config = new TrainingConfig();
     static readonly CombatRules Combat = new CombatRules();
+    static readonly List<SpiritStage> Stages = new List<SpiritStage>();
     static readonly List<Skill> Moves = new List<Skill>();
     static readonly HashSet<string> Seen = new HashSet<string>();
     static int Errors;
@@ -27,7 +28,7 @@ class Export
         var f=row.GetType().GetField(key);
         if(row==Config && f==null){row=Combat;f=typeof(CombatRules).GetField(key);}
         if(f==null || f.FieldType.IsArray){Error(cell,"Unknown field "+key);return;}
-        if(!(row is Move) && !Seen.Add(key)){Error(cell,"Duplicate "+key);return;}
+        if(!(row is Move) && !(row is SpiritStage) && !Seen.Add(key)){Error(cell,"Duplicate "+key);return;}
         if(value=="" && (key=="ReturnDelayMs" || key=="MoveRatio")){
             f.SetValue(row,-1); // Resolve inherited values after all workbooks have been read.
             return;
@@ -59,7 +60,7 @@ class Export
                 if(name.StartsWith("#"))continue;
                 Sheet=Path.GetFileName(file)+"/"+name;
                 bool single=name=="Common" || name.StartsWith("@");
-                if(name!="Action" && name!="Weapon" && !single){Error("A1","Unknown sheet");continue;}
+                if(name!="SpiritStage" && name!="Action" && name!="Weapon" && !single){Error("A1","Unknown sheet");continue;}
                 var target=rel[sheet.Attributes().First(a=>a.Name.LocalName=="id").Value];
                 var cells=doc(target.StartsWith("/")?target.Substring(1):"xl/"+target).Descendants(X+"row");
                 var header=new Dictionary<string,string>();
@@ -81,12 +82,16 @@ class Export
                         if(!get("B").StartsWith("#"))Set(Config,get("B"),get("D"),"D"+i);
                     }else if(i==2)header=data;
                     else{
-                        object record=name=="Action"?(object)new Skill():Config;
+                        object record=name=="SpiritStage"?(object)new SpiritStage():name=="Action"?(object)new Skill():Config;
                         var keys=new HashSet<string>();
                         foreach(var pair in header){
                             if(pair.Value.StartsWith("#") || pair.Value=="")continue;
                             if(!keys.Add(pair.Value))Error(pair.Key+"2","Duplicate field");
                             Set(record,pair.Value,get(pair.Key),pair.Key+i+" ["+get("A")+"]");
+                        }
+                        if(record is SpiritStage){
+                            foreach(var f in typeof(SpiritStage).GetFields())if(!keys.Contains(f.Name))Error("A2","Missing "+f.Name);
+                            Stages.Add((SpiritStage)record);
                         }
                         if(record is Move){
                             var move=(Skill)record;
@@ -111,6 +116,7 @@ class Export
             if(m.ReturnDelayMs==-1)m.ReturnDelayMs=Config.DefaultReturnDelayMs;
             if(m.MoveRatio==-1)m.MoveRatio=Config.LowMoveRatio;
         }
+        Combat.Stages=Stages.OrderBy(stage=>stage.Index).ToArray();
         Combat.Skills=Moves.OrderBy(m=>m.Id).ToArray();
         var serializer=new JavaScriptSerializer();
         string combatJson=serializer.Serialize(Combat);

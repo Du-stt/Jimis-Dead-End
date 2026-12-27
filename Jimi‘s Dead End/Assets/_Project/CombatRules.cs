@@ -6,7 +6,11 @@ namespace Jimi
 {
     [Serializable] public class Skill : Move
     {
-        public int Travel, Armor, WaveValue, WaveRange, WaveSpeed, WaveHeight, WaveWidth;
+        public int LinkRatio, Travel, Armor, WaveValue, WaveRange, WaveSpeed, WaveHeight, WaveWidth;
+    }
+    [Serializable] public class SpiritStage
+    {
+        public int Id, Index, OffsetMs, BladeValue, WaveValue, Travel, Gain, Counter, Sheathe;
     }
     [Serializable] public class CombatRules
     {
@@ -14,6 +18,9 @@ namespace Jimi
         public int ColumnWidth,ColumnHeight,DashWidth,ForesightRecoverRatio,TestMotionValue,StaggerThreshold,StaggerRatio;
         public int BlueCost,BlueIntervalMs,ReflectRatio,ReflectSpeed,CorrectAngle,GainRatio,AttackPeriodMs,TestDamage;
         public Skill[] Skills;
+        public SpiritStage[] Stages;
+        public int AssistStart, ForesightWindowMs, IaiWindowMs, HelmEnhanced, HelmHits, HelmTripleHits, HelmIntervalMs;
+        public int LevelBonus, Level1Ms, Level2Ms, Level3Ms;
         public Skill Get(int id){return Array.Find(Skills,x=>x.Id==100100+id);}
         public static CombatRules Load(string json)
         {
@@ -22,18 +29,31 @@ namespace Jimi
 #else
             var rules=JsonUtility.FromJson<CombatRules>(json);
 #endif
-            if(rules==null || rules.Skills==null || rules.Skills.Length!=15 || rules.BlueCost<=0 || rules.BlueIntervalMs<=0 || rules.AttackPeriodMs<800 ||
+            if(rules==null || rules.Skills==null || rules.Skills.Length!=16 || rules.BlueCost<=0 || rules.BlueIntervalMs<=0 || rules.AttackPeriodMs<800 ||
                 rules.StaggerRatio<0 || rules.TestMotionValue<0 || rules.ForesightRecoverRatio<0 || rules.CorrectAngle<0 || rules.CorrectAngle>180 ||
                 rules.ColumnWidth<=0 || rules.ColumnHeight<=0 || rules.DashWidth<=0 || rules.StaggerThreshold<=0 || rules.TestDamage<0 || rules.GainRatio<0 || rules.ReflectSpeed<=0 || rules.ReflectRatio<0) throw new Exception("Combat settings");
-            for(int i=1;i<=15;i++)
+            for(int i=1;i<=16;i++)
             {
                 var m=rules.Get(i);
-                if(m==null || m.WaveValue<0 || m.MoveRatio<0 || m.Length<=0 || m.Radius<0 || m.Arc<0 || m.Arc>360 ||
+                if(m==null || m.LinkRatio<0 || m.LinkRatio>1000 || m.WaveValue<0 || m.MoveRatio<0 || m.Length<=0 || m.Radius<0 || m.Arc<0 || m.Arc>360 ||
                     m.PhysicalType!=(i==2?"Pierce":"Slash") || m.WeaponId!=1001 || m.StartupMs<0 || m.ActiveMs<0 || m.RecoveryMs<0 ||
                     m.ReturnDelayMs<0 || m.Cost<0 || m.Gain<0 || m.MotionValue<0 || m.Armor<0 || m.Armor>2 ||
                     (m.ActiveMs==0 && i!=12 && i!=13) || m.Travel<0 ||
-                    ((i==6 || i==7 || i==9 || i==10) && (m.WaveSpeed<=0 || m.WaveRange<=0 || m.WaveWidth<=0 || m.WaveHeight<=0)))
+                    ((i==16 || i==6 || i==7 || i==9 || i==10) && (m.WaveSpeed<=0 || m.WaveRange<=0 || m.WaveWidth<=0 || m.WaveHeight<=0)))
                     throw new Exception("Invalid katana action "+i);
+            }
+            if(rules.AssistStart<0 || rules.AssistStart>100 || rules.ForesightWindowMs<0 || rules.IaiWindowMs<0 ||
+                rules.HelmEnhanced<0 || rules.HelmHits<=0 || rules.HelmTripleHits<=0 || rules.HelmIntervalMs<=0 ||
+                rules.LevelBonus<0 || rules.Level1Ms<=0 || rules.Level2Ms<=0 || rules.Level3Ms<=0 ||
+                rules.Stages==null || rules.Stages.Length!=3)throw new Exception("Katana parameters");
+            var third=rules.Get(16);
+            for(int i=0;i<3;i++)
+            {
+                var stage=rules.Stages[i];
+                if(stage==null || stage.Id!=third.Id || stage.Index!=i+1 || stage.BladeValue<0 || stage.WaveValue<0 ||
+                    stage.Gain<0 || stage.Travel<0 || stage.Counter<0 || stage.Counter>1 || stage.Sheathe<0 || stage.Sheathe>1 ||
+                    (i==0 ? stage.OffsetMs!=third.StartupMs : stage.OffsetMs<rules.Stages[i-1].OffsetMs+200) ||
+                    stage.OffsetMs+200>third.StartupMs+third.ActiveMs)throw new Exception("SpiritStage "+(i+1));
             }
             return rules;
         }

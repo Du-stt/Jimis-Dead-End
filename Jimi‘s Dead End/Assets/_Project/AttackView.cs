@@ -34,7 +34,7 @@ namespace Jimi
                 return;
             }
             float wind=Progress(timeMs,sword.StartMs,sword.ActiveMs);
-            float strike=Progress(timeMs,sword.ActiveMs,sword.RecoveryMs);
+            float strike=sword.Id==16?sword.To:Progress(timeMs,sword.ActiveMs,sword.RecoveryMs);
             float recovery=Progress(timeMs,sword.RecoveryMs,sword.OpenMs);
             float settle=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.18f,1,recovery));
             float load=Mathf.SmoothStep(0,1,wind);

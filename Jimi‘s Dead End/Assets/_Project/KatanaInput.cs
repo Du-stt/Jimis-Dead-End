@@ -4,7 +4,7 @@ namespace Jimi
     public sealed partial class Katana
     {
         const Keys L=Keys.Primary,R=Keys.Secondary,C=Keys.Special,S=Keys.SheathA|Keys.SheathB;
-        const int AssistIntent=17;
+        const int AssistIntent=-2, DodgeIntent=-1;
         public bool AssistQueued=>Buffered==AssistIntent;
         int pendingFrom;
         double queuedMs;
@@ -25,7 +25,7 @@ namespace Jimi
                 yield return (C,15);
                 yield break;
             }
-            if(from is 1 or 2 or 3 or 4 or 6 or 7 or 13 or 14)
+            if(from is 1 or 2 or 3 or 4 or 6 or 7 or 16 or 13 or 14)
             {
                 yield return (C|R,10);
                 yield return (Keys.Foresight,10);
@@ -35,25 +35,37 @@ namespace Jimi
                 yield return (S,11);
                 yield return (Keys.Sheathe,11);
             }
-            if(from==1 || from==7)yield return (L|R,from==1?4:9);
-            int left=from switch {0=>1,1=>4,2=>3,4=>5,7=>9,_=>0};
+            if(from==1 || from==16)yield return (L|R,from==1?4:9);
+            int left=from switch {0=>1,1=>4,2=>3,4=>5,16=>9,_=>0};
             if(left!=0)yield return (L,left);
             if(from==2)yield return (R,3);
             if(from is 0 or 1 or 3 or 14)yield return (R,2);
             int special=from switch
             {
-                0 or 1 or 2 or 3 or 14=>6,4=>5,6=>7,7=>8,10 when Success=>8,_=>0
+                0 or 1 or 2 or 3 or 14=>6,4=>5,6=>7,7=>16,16=>8,10 when Success=>8,_=>0
             };
             if(special!=0)yield return (C,special);
         }
         public bool Enough(int id,TrainingConfig c)=>id switch
         {
-            16=>Body.Stamina>=(Body.Launched?20:25),
+            DodgeIntent=>Body.Stamina>=(Body.Launched?20:25),
             13=>Marks.Count>0,12=>Level>0,9=>Level==3 && Spirit>0,
             _=>Spirit>=(id<=2?c.Find(100100+id):Rules.Get(id)).Cost
         };
         public double Ready(int id)=>Id==0?0:Id==11?ActiveMs:
-            id is 10 or 11 || Id==10 && Success && id==8 ? RecoveryMs:OpenMs;
+            id is 10 or 11 || Id==10 && Success && id==8 ? RecoveryMs:
+            id==DodgeIntent ? OpenMs:RecoveryMs+(OpenMs-RecoveryMs)*cast.Skill.LinkRatio/1000;
+
+        bool BetweenCuts(int id,double now)
+        {
+            if(Id!=16 || id is not (10 or 11))return false;
+            double elapsed=(now-StartMs)*Snapshot.AttackSpeed/1000;
+            var cuts=cast.Rules.Stages;
+            for(int i=0;i<2;i++)
+                if(elapsed>=cuts[i].OffsetMs+200 && elapsed<cuts[i+1].OffsetMs)
+                    return (id==10?cuts[i].Counter:cuts[i].Sheathe)==1;
+            return false;
+        }
         public void ClearIntent()
         {
             Pending=0;Buffered=0;crossed=waiting=false;priority=0;
@@ -67,9 +79,7 @@ namespace Jimi
         public int AssistAction(TrainingConfig c)
         {
             if(Body.Guarding || Body.HP<=0)return 0;
-            long finish=Rules.Get(8).Cost;
-            long remaining=Rules.Get(7).Cost+finish;
-            bool canOpen=Level<3 && Spirit>=Rules.Get(6).Cost+remaining;
+            bool canOpen=Level<3 && Spirit>=Rules.AssistStart && Enough(6,c);
             int action=Id switch
             {
                 0=>canOpen?6:1,
@@ -77,8 +87,9 @@ namespace Jimi
                 2=>canOpen?6:3,
                 3 or 14=>canOpen?6:2,
                 4=>5,
-                6 when Spirit>=remaining=>7,
-                7=>8,
+                6=>7,
+                7=>16,
+                16=>8,
                 10 when Success=>8,
                 _=>0
             };
@@ -91,12 +102,12 @@ namespace Jimi
         void QueueAction(int id,double t,TrainingConfig c,bool chord)
         {
             Pending=0;
-            int rank=chord?4:id==16?3:id is 5 or 6 or 7 or 8 or 15?2:1;
+            int rank=chord?4:id==DodgeIntent?3:id is 5 or 6 or 7 or 16 or 8 or 15?2:1;
             if(Buffered!=0 && t<=BufferUntilMs && (priority>rank || priority==4 && t==queuedMs))return;
-            if(id==16 && Body.Rolling(t))return;
+            if(id==DodgeIntent && Body.Rolling(t))return;
             queuedMs=t;priority=rank;Buffered=id;
             waiting=Id==10 && Success && id==8 && !cast.Reward;
-            BufferUntilMs=waiting?EndMs:t+(id==16?150:chord?c.ComboBufferMs:c.NormalBufferMs);
+            BufferUntilMs=waiting?EndMs:t+(id==DodgeIntent?150:chord?c.ComboBufferMs:c.NormalBufferMs);
         }
         void CommitSingle(double now,TrainingConfig c)
         {
@@ -112,7 +123,7 @@ namespace Jimi
             if((pressed&(manual|Keys.Jump|Keys.Drop))!=0 || (held&Keys.Guard)!=0)CancelAssist();
             else if((pressed&Keys.Assist)!=0 && Body.HP>0 && !Body.Guarding && Pending==0 &&
                 (Buffered==0 || AssistQueued || now>BufferUntilMs) &&
-                (Id is 0 or 1 or 2 or 3 or 4 or 6 or 7 or 14 || Id==10 && Success))
+                (Id is 0 or 1 or 2 or 3 or 4 or 6 or 7 or 16 or 14 || Id==10 && Success))
             {
                 ClearIntent();
                 Buffered=AssistIntent;
@@ -134,14 +145,14 @@ namespace Jimi
                 if((all&key)!=key){wait=true;continue;}
                 // Left alone and both buttons give the same steel/blue action.
                 if(!chord && wait && id is not (4 or 9))break;
-                if(!chord && (pressed&Keys.Dodge)!=0 && from!=11){QueueAction(16,now,c,false);return;}
+                if(!chord && (pressed&Keys.Dodge)!=0 && from!=11){QueueAction(DodgeIntent,now,c,false);return;}
                 if(id==13 && Marks.Count==0){ClearIntent();return;}
                 QueueAction(id,now,c,chord);return;
             }
             if(from!=11 && (pressed&Keys.Dodge)!=0)
             {
-                QueueAction(16,now,c,false);
-                if(now>=Ready(16))return;
+                QueueAction(DodgeIntent,now,c,false);
+                if(now>=Ready(DodgeIntent))return;
             }
             if(wait)
             {
@@ -153,7 +164,7 @@ namespace Jimi
         {
             if(Buffered!=0 && now>BufferUntilMs){Log(now,"Expired "+Buffered);Buffered=0;}
             if(Buffered!=0 && !AssistQueued && !Enough(Buffered,c))ResourceFlashMs=now+160;
-            if(Buffered==16 && (Body.Launched || now>=Ready(16)) &&
+            if(Buffered==DodgeIntent && (Body.Launched || now>=Ready(DodgeIntent)) &&
                 Body.Dodge(now,Direction!=0?Direction:UnityEngine.Mathf.Sign(Dir(Aim).x)))
             {
                 Interrupt(now);return;
@@ -163,7 +174,7 @@ namespace Jimi
                 Body.Block(now,true);
                 if(Body.Guarding){Interrupt(now);return;}
             }
-            if(Body.Guarding && ((held&Keys.Guard)==0 || Buffered is >0 and <16))
+            if(Body.Guarding && ((held&Keys.Guard)==0 || Buffered>0))
             {
                 Body.Block(now,false);
                 if(Buffered!=0)BufferUntilMs=System.Math.Max(BufferUntilMs,Body.ReleaseEnd+BattleClock.StepMs);
@@ -176,7 +187,7 @@ namespace Jimi
                 if(next!=0 && now>=Ready(next))Start(next,now,c);
                 return;
             }
-            if(Buffered is >0 and <16 && now>=Ready(Buffered) && Enough(Buffered,c))
+            if(Buffered>0 && (now>=Ready(Buffered) || BetweenCuts(Buffered,now)) && Enough(Buffered,c))
             {
                 Body.Guarding=false;
                 if(Buffered==12)

@@ -22,6 +22,7 @@ namespace Jimi
             public Vector2 Origin,Vector;
             public float Aim;
             public bool Success,Reward;
+            public SpiritStage Stage;
             public int Count,Sent;
             public double DueMs,ColumnStartMs;
             public Cast(int seed,TrainingConfig config,CombatRules rules,Move attack,int level,Vector2 origin,float aim)
@@ -58,14 +59,22 @@ namespace Jimi
         {
             if(!a.Ledger.TryHit(target.Id,1,segment,1,a.Source.CritRate,target.Mode==TargetMode.Invincible,out var crit,out var gain))return;
             int id=a.Move.Id-100100;
-            int amount=target.Mode==TargetMode.Normal?Damage(a.Source,a.Move,c,crit,ratio*(1+.2*a.Level),value):0;
+            int amount=target.Mode==TargetMode.Normal?Damage(a.Source,a.Move,c,crit,ratio*(1+.001*a.Rules.LevelBonus*a.Level),value):0;
             Impacts.Contact(t,contact??target.Center,a.Move.PhysicalType,direction??a.Aim,amount>0);
             target.Stagger=Math.Min(a.Rules.StaggerThreshold,target.Stagger+amount*a.Rules.StaggerRatio*.001f);
             target.LastDamage=amount;target.LastHitMs=t;target.Critical=crit;
             target.Total+=amount;target.Hits++;Total+=amount;
             if(Hits++==0)FirstHitMs=t;
             if(Body.HP==0)return;
-            if(gain && id!=9 && !(id==5 && wave))
+            if(id is 6 or 7 or 16)
+            {
+                if(!wave && !a.Reward)
+                {
+                    a.Reward=true;
+                    Spirit=Math.Min(100,Spirit+(a.Stage?.Gain??a.Move.Gain)*a.Rules.GainRatio/1000f);
+                }
+            }
+            else if(gain && id!=9 && !(id==5 && wave))
                 Spirit=Math.Min(100,Spirit+a.Move.Gain*a.Rules.GainRatio/1000f);
             if(id==8)Upgrade(a,t);
             if(id==10 && wave && a.Success && !a.Reward)
@@ -102,7 +111,7 @@ namespace Jimi
             float reach=Attack.Length*.001f*(Attack.PhysicalType=="Pierce"?To:1);
             var nearest=origin+blade*Mathf.Clamp(Vector2.Dot(target.Center-origin,blade),0,reach);
             var contact=target.Center+Vector2.ClampMagnitude(nearest-target.Center,radius);
-            Hit(cast,now,config,target,0,contact:contact,direction:Angle);
+            Hit(cast,now,config,target,0,value:cast.Stage?.BladeValue,contact:contact,direction:Angle);
             if(Id is 7 or 14)Hit(cast,now,config,target,1,contact:contact);
         }
         static float SegmentDistance(Vector2 p,Vector2 a,Vector2 b)
@@ -145,7 +154,7 @@ namespace Jimi
             if(Id==15 && To>From && cast.Path[cast.Path.Count-1]!=origin)cast.Path.Add(origin);
             foreach(var target in targets)Resolve(now,origin,Training.Radius,c,target);
             if(Id==13 && helmLanded && now+1e-6>=ActiveMs && Marks.Count>0)Generate(now);
-            if(To>From && Id is 6 or 7 or 9 or 10)
+            if(To>From && Id is 6 or 7 or 9 or 10 or 16)
             {
                 int due=Id==9?Math.Min(cast.Count,1+(int)(Math.Max(0,now-ActiveMs)*Snapshot.AttackSpeed/(1000d*cast.Rules.BlueIntervalMs))):Id==7?2:1;
                 while(cast.Sent<due)
@@ -187,7 +196,7 @@ namespace Jimi
                     var point=w.Point(y);
                     if(SegmentDistance(target.Center,point,point+travel)>Training.Radius+(w.Reflected?.15f:m.WaveWidth*.0005f))continue;
                     Hit(a,now,c,target,w.Segment,w.Reflected?a.Rules.ReflectRatio*.001:a.Success?1.2:1,
-                        w.Reflected?a.Rules.TestMotionValue:m.WaveValue,true,
+                        w.Reflected?a.Rules.TestMotionValue:a.Stage?.WaveValue??m.WaveValue,true,
                         target.Center+Vector2.ClampMagnitude(point-target.Center,Training.Radius),
                         Mathf.Atan2(w.Forward.y,w.Forward.x)*Mathf.Rad2Deg);
                 }

@@ -68,7 +68,7 @@ namespace Jimi
                 return;
             }
             bool roll=Body.Rolling(t),retreat=Id==10 && t<ActiveMs;
-            bool dash=To>From && Id is 2 or 8 or 14 or 15;
+            bool dash=To>From && Id is 2 or 8 or 14 or 15 or 16;
             bool freeze=roll || retreat || Id==11 && t<RecoveryMs ||
                 To>From && Id is 8 or 9 or 15;
             bool control=!Body.Locked(t) && (Free || Id==5);
@@ -89,7 +89,7 @@ namespace Jimi
                 double dt=t-(roll?Body.RollMs:StartMs);
                 delta=(roll?Vector2.right*2*Body.RollDir:cast.Vector*cast.Skill.Travel*.001f)*(Ease(dt)-Ease(dt+BattleClock.StepMs));
             }
-            else if(dash)delta=Dir(Angle)*cast.Skill.Travel*.001f*(To-From);
+            else if(dash)delta=Dir(Angle)*(cast.Stage?.Travel??cast.Skill.Travel)*.001f*(To-From);
             else if(t<Body.PushEnd)delta=Vector2.right*Body.Push*.055f;
             if(delta==Vector2.zero)return;
             var dest=p.Foot+delta;

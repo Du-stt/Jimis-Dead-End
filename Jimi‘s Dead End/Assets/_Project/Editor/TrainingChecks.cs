@@ -240,6 +240,7 @@ namespace Jimi
             }
             MotionChecks(c);
             AssistChecks(c);
+            ThirdChecks(c);
             CombatChecks(c);
             Debug.Log("JIMI CHECKS PASSED");
         }
@@ -280,7 +281,7 @@ namespace Jimi
                             path.Record(sword,before,player.Foot);
                         }
                         Tick(0,Keys.Special);Tick(500,Keys.Special);Tick(551,0);
-                        Tick(1120,Keys.Special);Tick(1171,0);
+                        Tick(1120,Keys.Special);Tick(1171,0);Tick(2700,Keys.Special);Tick(2751,0);
                         Check(sword.Id==8,"roundslash before jump");
                         double start=sword.StartMs;
                         for(int j=1;j<=46;j++)Tick(start+j*BattleClock.StepMs,0);
@@ -328,6 +329,36 @@ namespace Jimi
             Check(ramp.x<-5 && Mathf.Abs(ramp.y-Runner.Ground(ramp.x))<.001f,"ramp tangent");
         }
 
+        static void ThirdChecks(TrainingConfig c)
+        {
+            var sword=new Katana(9){Spirit=80};
+            var pair=new[]{new TrainingTarget(1,.8f),new TrainingTarget(2,.9f)};
+            void Tick(double t,Keys key=0)
+            {
+                sword.Tick(t,c,key,key,0);
+                sword.ResolveAll(t,Vector2.up*.55f,c,pair);
+            }
+            foreach(int remaining in new[]{70,52,44})
+            {
+                Tick(sword.OpenMs,Keys.Assist);
+                for(double t=sword.StartMs+BattleClock.StepMs;t<sword.OpenMs-.01;t+=BattleClock.StepMs)Tick(t);
+                Check(sword.Spirit==remaining,"shared blade refund "+remaining+" got "+sword.Spirit);
+            }
+            Check(sword.Hits==24,"two targets, twelve contacts each "+sword.Hits);
+            Tick(sword.OpenMs,Keys.Assist);
+            Check(sword.Id==8 && sword.Spirit==0,"assist finisher");
+            foreach(var key in new[]{Keys.Foresight,Keys.Sheathe})
+            {
+                sword=new Katana(9){Spirit=100};
+                for(int i=0;i<3;i++)Tick(sword.OpenMs,Keys.Assist);
+                double start=sword.StartMs;
+                Tick(start+200);Tick(start+450,key);
+                Check(sword.Id==(key==Keys.Foresight?10:11),"between cuts");
+                Tick(start+1100);
+                Check(sword.Id!=16,"abandoned cuts");
+            }
+        }
+
         static void AssistChecks(TrainingConfig c)
         {
             var events=new InputTimeline();
@@ -347,7 +378,8 @@ namespace Jimi
             Check(s.Spirit==84,"light loop gain");
             Press(s.OpenMs);Check(s.Id==6 && s.Spirit==69,"open spirit chain");
             Press(s.OpenMs);Check(s.Id==7 && s.Spirit==44,"continue spirit chain");
-            Press(s.OpenMs);Check(s.Id==8 && s.Spirit==0,"finish spirit chain");
+            Press(s.OpenMs);Check(s.Id==16 && s.Spirit==24,"third cut cost");
+            Press(s.OpenMs);Check(s.Id==16,"miss cannot finish");
             Press(s.EndMs-10);Press(s.EndMs+1,0);Check(s.Id==0 && !s.AssistQueued,"wait for neutral");
 
             s=new Katana(2){Spirit=79};Press(0);Press(s.OpenMs,0,Keys.Assist);
@@ -355,12 +387,13 @@ namespace Jimi
             Press(600);Check(s.Id==2,"miss keeps light route");
             Press(s.OpenMs-100);s.Spirit=80;Press(s.OpenMs,0);
             Check(s.Id==6,"choose at link time");
-            s.Spirit=64;Press(s.OpenMs);Check(s.Id==6,"reserve finisher cost");
-            s.Spirit=65;Press(s.OpenMs+10,0);Check(s.Id==7,"remaining cost paid");
-            s.Spirit=39;Press(s.OpenMs);Check(s.Id==7,"no free finisher");
+            s.Spirit=24;Press(s.OpenMs);Check(s.Id==6,"check current cost");
+            s.Spirit=25;Press(s.OpenMs+10,0);Check(s.Id==7,"remaining cost paid");
+            s.Spirit=20;Press(s.OpenMs);Check(s.Id==16 && s.Spirit==0,"third exact");
+            s.Spirit=39;Press(s.OpenMs);Check(s.Id==16,"no free finisher");
             s.Spirit=40;Press(s.OpenMs+10,0);Check(s.Id==8,"exact finisher cost");
 
-            s=new Katana(2){Spirit=80};s.Rules.Get(6).Cost++;
+            s=new Katana(2){Spirit=80};s.Rules.AssistStart++;
             Press(0);Check(s.Id==1,"cost from table");
             s=new Katana(2){Spirit=100};s.SetLevel(3,0);
             Press(0);Check(s.Id==1,"full level opener");
@@ -425,7 +458,7 @@ namespace Jimi
             Begin();s.Spirit=9;Step(600,l);Step(s.OpenMs,l);Check(s.Id==4,"spin still costs 10");
             s=new Katana(2);Step(0,r);Step(450,r);Step(501);
             Check(s.Id==3,"right rise");Step(s.OpenMs,r);Step(s.OpenMs+51);Check(s.Id==2,"right thrust loop");
-            s=new Katana(2){Spirit=41};s.SetLevel(3,0);Step(0,k);Step(500,k);Step(551);Step(1120,l);
+            s=new Katana(2){Spirit=61};s.SetLevel(3,0);Step(0,k);Step(500,k);Step(551);Step(1120,k);Step(1171);Step(s.OpenMs,l);
             Check(s.Id==9 && s.Level==2,"left blue flurry");
             s=new Katana(2){Spirit=80};s.SetLevel(3,0);Step(0,k);Step(500,k);Step(551);Step(1120,k|l|r);
             Check(s.Id==10,"foresight beats blue");
@@ -524,14 +557,17 @@ namespace Jimi
                 Step(0,k);Step(500,k);Step(551);
                 Check(s.Id==7 && s.Spirit==initial-40,"spirit chain cost");
                 Step(1120,k);Step(1171);
-                Check(initial==79 ? s.Id==7 && s.Spirit==39 : s.Id==8 && s.Spirit==0,"spin threshold "+initial);
+                Check(s.Id==16 && s.Spirit==initial-60,"third cost");
+                Step(2700,k);Step(2751);
+                Check(initial<100 ? s.Id==16 : s.Id==8 && s.Spirit==0,"spin threshold "+initial);
             }
             s=new Katana(3){Spirit=100};s.SetLevel(3,0);Step(0,k);
             Check(s.Id==6 && s.Spirit==85,"spirit one");
             Step(500,k);Step(551);Check(s.Id==7 && s.Spirit==60,"spirit two");
             for(int i=0;i<12;i++)Step(701+i*BattleClock.StepMs);
             Check(s.Hits==4,"four contacts");
-            Step(1120,l|r);Check(s.Id==9 && s.Level==2 && s.Spirit==0,"blue");
+            Step(1120,l|r);Check(s.Id==7,"no blue skip");
+            Step(1171);Step(1190,k);Step(1241);Step(s.OpenMs,l|r);Check(s.Id==9 && s.Level==2 && s.Spirit==0,"blue");
             var b=s.Body;
             s.Interrupt(1200);b.Block(1200,true);b.Stamina=40;
             var hits=new System.Collections.Generic.List<Strike>{new(81,Vector2.right),new(80,Vector2.right)};

@@ -18,7 +18,7 @@ namespace Jimi
             }
             cue.PlayOneShot(counterClip);
         }
-        static readonly string[] names={"Ready","Slash","Thrust","Rise","Steel","Steel spin","Spirit I","Spirit II","Roundslash","Blue flurry","Foresight","Sheathe","Mark","Helm breaker","Iai cross","Iai counter"};
+        static readonly string[] names={"Ready","Slash","Thrust","Rise","Steel","Steel spin","Spirit I","Spirit II","Roundslash","Blue flurry","Foresight","Sheathe","Mark","Helm breaker","Iai cross","Iai counter","Spirit III"};
         string Binding(Keys key)
         {
             string KeyName(Keys k)=>k switch
@@ -220,7 +220,7 @@ namespace Jimi
             if(b.Guarding)Arc(p,.82f,aim-90,aim+90,Color.white,.07f);
             if(b.Rolling(Now) || Now<b.PerfectEnd || sword.Success)Arc(p,.73f,0,360,Color.white,.04f);
             if(Now<b.StunEnd)Arc(p,.55f,0,360,Ink(0xff6258),.1f);
-            if(sword.Id==10 && Now<sword.StartMs+200)Arc(sword.StartPoint,.46f,0,360,Color.gray);
+            if(sword.Id==10 && Now<sword.StartMs+rules.ForesightWindowMs)Arc(sword.StartPoint,.46f,0,360,Color.gray);
             if(sword.Id is 14 or 15 && sword.To>0)
             {
                 bool dash=sword.Id==15;

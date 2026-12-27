@@ -48,7 +48,7 @@ namespace Jimi
         public void SetLevel(int value,double now)
         {
             Level=Mathf.Clamp(value,0,3);
-            LevelEndMs=Level==0?0:now+(Level==1?60000:Level==2?45000:30000);
+            LevelEndMs=Level==0?0:now+(Level==1?Rules.Level1Ms:Level==2?Rules.Level2Ms:Rules.Level3Ms);
             if(Id!=13)while(Marks.Count>Level)Marks.RemoveAt(0);
         }
         public void Interrupt(double now,bool dead=false)
@@ -60,7 +60,7 @@ namespace Jimi
         public bool Invulnerable(double t)=>Id==15 && t<RecoveryMs || Id==10 && Success && t<ActiveMs;
         public void Counter(double t)
         {
-            if(Success || !(Id==10 && t<StartMs+200 || Id==15 && t<StartMs+100))return;
+            if(Success || !(Id==10 && t<StartMs+cast.Rules.ForesightWindowMs || Id==15 && t<StartMs+cast.Rules.IaiWindowMs))return;
             Success=cast.Success=true;
             if(Id==15)
             {
@@ -84,7 +84,7 @@ namespace Jimi
             {
                 Attack=null;Marks.Clear();Success=false;
                 if(Pending!=0)crossed=true;
-                if(!crossed && Buffered!=16)Buffered=0;
+                if(!crossed && Buffered!=DodgeIntent)Buffered=0;
             }
             if(Id==11 && now>=RecoveryMs)ClearIntent();
             if(Id!=13 || Marks.Count==0 || now<ActiveMs)Execute(now,c,held);
@@ -98,6 +98,11 @@ namespace Jimi
             From=duration<=0?0:Mathf.Clamp01((float)((now-ActiveMs)/duration));
             To=duration<=0?0:Mathf.Clamp01((float)((now+BattleClock.StepMs-ActiveMs)/duration));
             if(To>0 && From==0){State=Phase.Active;PhaseEndMs=RecoveryMs;}
+            if(Id==16)
+            {
+                UpdateCut(now);
+                return;
+            }
             if(Id==11)
             {
                 if(now<=ActiveMs)sheathFace=Mathf.Sign(Dir(aim).x);
@@ -107,6 +112,26 @@ namespace Jimi
                 Angle=cast.Aim+Mathf.Clamp(Mathf.DeltaAngle(cast.Aim,aim),-cast.Rules.CorrectAngle,cast.Rules.CorrectAngle);
             else if(From==0 && Id!=10 && Id!=13 && Id!=15)
                 Angle=Id==14?ClampAim(aim):aim;
+        }
+        // Each cut owns its critical rolls and rewards, including waves still in flight.
+        void UpdateCut(double now)
+        {
+            double elapsed=(now-StartMs)*Snapshot.AttackSpeed/1000;
+            From=To=0;
+            foreach(var stage in cast.Rules.Stages)
+            {
+                double offset=elapsed-stage.OffsetMs;
+                if(offset < -1e-6 || offset>=200)continue;
+                if(cast.Stage!=stage)
+                {
+                    cast=Fork(cast);
+                    cast.Stage=stage;
+                    cast.Aim=Angle=Aim;
+                }
+                From=Mathf.Clamp01((float)(offset/200));
+                To=Mathf.Clamp01((float)((offset+BattleClock.StepMs*Snapshot.AttackSpeed/1000)/200));
+                break;
+            }
         }
         float ClampAim(float a)=>Dir(a).x*sheathFace>=0?a:(a<0?-90:90);
         void Start(int id,double t,TrainingConfig c)
@@ -145,6 +170,7 @@ namespace Jimi
         public float Blade(float t)
         {
             float sign=Mathf.Sign(Dir(Angle).x);
+            if(Id==16 && cast.Stage?.Index==1)sign=-sign;
             if(Id==3)return Angle+Mathf.Clamp(Mathf.DeltaAngle(Angle,90),-30,30)*Mathf.Clamp01(2*t-1);
             if(Id==4)return 90+sign*(t-.5f)*270;
             return Angle+(Attack.PhysicalType=="Slash"?sign*Attack.Arc*(.5f-t):0);
