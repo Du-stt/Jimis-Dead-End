@@ -436,9 +436,17 @@ namespace Jimi
             Check(feedback.Active.Count==3 && feedback.Active[0].Angle>=0 && feedback.Active[0].Angle<360 &&
                 feedback.Active[1].Type==ImpactEffects.Kind.Pierce && feedback.Active[1].Angle==25 &&
                 feedback.Active[2].Type==ImpactEffects.Kind.Blunt,"physical effect mapping");
+            foreach(int initial in new[]{79,80,100})
+            {
+                s=new Katana(3){Spirit=initial};
+                Step(0,k);Step(500,k);Step(551);
+                Check(s.Id==7 && s.Spirit==initial-40,"spirit chain cost");
+                Step(1120,k);Step(1171);
+                Check(initial==79 ? s.Id==7 && s.Spirit==39 : s.Id==8 && s.Spirit==0,"spin threshold "+initial);
+            }
             s=new Katana(3){Spirit=100};s.SetLevel(3,0);Step(0,k);
             Check(s.Id==6 && s.Spirit==85,"spirit one");
-            Step(500,k);Step(551);Check(s.Id==7 && s.Spirit==50,"spirit two");
+            Step(500,k);Step(551);Check(s.Id==7 && s.Spirit==60,"spirit two");
             for(int i=0;i<12;i++)Step(701+i*BattleClock.StepMs);
             Check(s.Hits==4,"four contacts");
             Step(1120,l|r);Check(s.Id==9 && s.Level==2 && s.Spirit==0,"blue");
