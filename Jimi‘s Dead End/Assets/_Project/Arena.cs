@@ -41,7 +41,7 @@ namespace Jimi
         }
     }
 
-    // Foot coordinates in standard heights. Platform IDs are bottom to top.
+    // Foot coordinates in standard heights. Platform IDs reference ArenaMap.Decks.
     public sealed class Runner
     {
         public const float Dt = 1f / 60;
@@ -58,9 +58,7 @@ namespace Jimi
         double graceUntil = -1, jumpUntil = -1, repeatAt = double.PositiveInfinity;
         float gravity;
         bool cut;
-        public static float Ground(float x) => Mathf.Clamp(-4 - x, 0, 2);
-        public static bool OnDeck(float x) => x >= 3 && x <= 7;
-        public static float Height(int i) => 2f * i;
+        public ArenaMap Map=new();
 
         public void Launch(){Velocity.y=9;gravity=30;cut=true;Grounded=false;Floor=0;}
         public void Tick(TrainingConfig c, double now, int direction, bool jump, bool held, bool drop,
@@ -98,8 +96,8 @@ namespace Jimi
                 jumpUntil = -1;
             }
             Foot.x = Mathf.Clamp(Foot.x + Velocity.x * Dt, -Limit, Limit);
-            if (Grounded && Floor == 0) { Foot.y = Ground(Foot.x); return; }
-            if (Grounded && OnDeck(Foot.x)) return;
+            if (Grounded && Floor == 0) { Foot.y = Map.Ground(Foot.x); return; }
+            if (Grounded && Map.OnDeck(Floor,Foot.x)) return;
             if (Grounded)
             {
                 Grounded = false;
@@ -113,11 +111,9 @@ namespace Jimi
             Velocity.y = Mathf.Max(vy - g * Dt, -c.MaxFallSpeed * .001f);
             Foot.y += (vy + Velocity.y) * .5f * Dt;
             Constrain();
-            if (OnDeck(Foot.x))
-                for (int i = 2; i > 0; i--)
-                    if (previous > Height(i) && Foot.y <= Height(i)) { Floor = i; break; }
-            if (Floor == 0 && Foot.y > Ground(Foot.x)) return;
-            Foot.y = Floor == 0 ? Ground(Foot.x) : Height(Floor);
+            float surface=Map.Support(Foot.x,previous-.00001f,out int floor);
+            if(Foot.y>surface)return;
+            Floor=floor;Foot.y=surface;
             Grounded = true;
             Velocity.y = 0;
             Used = 0;

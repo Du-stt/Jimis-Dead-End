@@ -17,10 +17,10 @@ namespace Jimi
         public bool Critical;
         public double LastHitMs = double.NegativeInfinity;
 
-        public TrainingTarget(int id, float x, TargetMode mode = TargetMode.Normal)
+        public TrainingTarget(int id, float x, TargetMode mode = TargetMode.Normal,float ground=0)
         {
             Id = id;
-            Center = new Vector2(x,.55f);
+            Center = new Vector2(x,ground+.55f);
             Mode = mode;
         }
     }

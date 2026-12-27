@@ -106,31 +106,42 @@ namespace Jimi
                 Box(-3.95f,4.55f,5.2f,.18f,0x291e32);
                 Box(-1.54f,3.76f,.38f,.66f,0x2d2236);
             }
-            for(int i=0;i<player.HalfWidth*10;i++)
+            var points=player.Map.Terrain;
+            float left=-player.HalfWidth;
+            for(int i=0;i<=points.Count;i++)
             {
-                float x=-player.HalfWidth+i*.2f,h=Runner.Ground(x);
-                Box(x,-6,.21f,h+6,0x17162a);
-                Box(x,h-.25f,.21f,.25f,0x563241);
-                Box(x,h-.025f,.21f,.065f,0xffb268);
+                float right=i==points.Count?player.HalfWidth:points[i].x;
+                float start=player.Map.Ground(left),end=player.Map.Ground(right);
+                int strips=Mathf.Max(1,Mathf.CeilToInt(Mathf.Abs(end-start)*Unit/3));
+                float step=(right-left)/strips;
+                for(int j=0;j<strips;j++)
+                {
+                    float x=left+j*step,h=Mathf.Lerp(start,end,(j+.5f)/strips);
+                    Box(x,-6,step+.01f,h+6,0x17162a);
+                    Box(x,h-.25f,step+.01f,.25f,0x563241);
+                }
+                if(right>left)Line(new Vector2(left,start),new Vector2(right,end),Ink(0xffb268),.065f);
+                left=right;
             }
-            for(int i=1;i<=2;i++)
+            foreach(var deck in player.Map.Decks)
             {
-                if(DrawArt("Platform",3,2*i-.1875f,4,.1875f)) continue;
-                Box(3,2*i-.18f,4,.18f,0x302337);
-                Box(3,2*i-.055f,4,.055f,0xf4bd79);
-                for(int j=0;j<8;j++) Box(3+j*.5f,2*i-.18f,.025f,.125f,0x996150);
+                float width=deck.z-deck.x;
+                if(DrawArt("Platform",deck.x,deck.y-.1875f,width,.1875f))continue;
+                Box(deck.x,deck.y-.18f,width,.18f,0x302337);
+                Box(deck.x,deck.y-.055f,width,.055f,0xf4bd79);
+                for(float j=deck.x;j<deck.z;j+=.5f)Box(j,deck.y-.18f,.025f,.125f,0x996150);
             }
             float flash=1-Mathf.SmoothStep(0,1,(float)(Now-sword.HelmFlashMs)/105f);
             if(flash>0)Block(new Rect(0,0,Screen.width,Screen.height),Fade(White,flash));
             foreach (var target in targets)
             {
-                float x=target.Center.x;
-                bool custom=DrawArt("Dummy",x-.54f,0,1.08f,1.25f);
+                float x=target.Center.x,baseY=target.Center.y-.55f;
+                bool custom=DrawArt("Dummy",x-.54f,baseY,1.08f,1.25f);
                 if(!custom)
                 {
-                    Box(x-.13f,0,.26f,1.25f,0x623744);
-                    Box(x-.48f,0,.96f,.1f,0x352039);
-                    Box(x-.54f,.58f,1.08f,.12f,0xc68451);
+                    Box(x-.13f,baseY,.26f,1.25f,0x623744);
+                    Box(x-.48f,baseY,.96f,.1f,0x352039);
+                    Box(x-.54f,baseY+.58f,1.08f,.12f,0xc68451);
                 }
                 int tint=target.Id==2 ? 0x146274 : target.Mode switch
                 {
@@ -189,6 +200,7 @@ namespace Jimi
         void OnGUI()
         {
             if(player==null || cat==null)return;
+            if(draft!=null){DrawMapEditor();return;}
             if(Event.current.type==EventType.Repaint) { Landscape(); Fighter(); }
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/720f);
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
@@ -244,7 +256,7 @@ namespace Jimi
             CombatHud(w,h,style);
             Label(32,h-43,"A D   MOVE      W / SPACE   JUMP x2      S   DROP");
             Label(478,h-43,$"{Binding(Keys.Foresight)}  FORESIGHT   {Binding(Keys.Sheathe)}  SHEATHE   {Binding(Keys.Guard)}  GUARD   {Binding(Keys.Dodge)}  ROLL");
-            Label(w-244,h-43,"F12   DRILL    ESC   MENU");
+            Label(w-334,h-43,"M   MAP     F12   DRILL    ESC   MENU");
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if(!menu && GUI.Button(new Rect(w-195,h-92,155,38),"F1   /   TOOLS")) help=!help;
 #endif

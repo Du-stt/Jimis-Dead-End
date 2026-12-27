@@ -238,6 +238,7 @@ namespace Jimi
                     Check(s.State==Phase.Active && s.To>0 && s.PhaseEndMs==980,"first active sweep HUD");
                 }
             }
+            MapChecks(c);
             MotionChecks(c);
             AssistChecks(c);
             ThirdChecks(c);
@@ -281,6 +282,28 @@ namespace Jimi
                 katana.MovePlayer(player,c,now,0,0);
             }
             Check(Math.Abs(player.Foot.x-1.2f)<.001,"stage displacement "+player.Foot.x);
+        }
+
+        static void MapChecks(TrainingConfig c)
+        {
+            var map=new ArenaMap();
+            Check(map.Error(9,10.2f)==null && map.Ground(-5)==1,"default terrain");
+            map.Terrain=new(){new(-2,0),new(2,2),new(4,0)};
+            map.Decks=new(){new(-2,5,2),new(-2,3,2),new(-1,4,1)};
+            map.Spawn=-1;
+            var copy=JsonUtility.FromJson<ArenaMap>(JsonUtility.ToJson(map));
+            Check(copy.Error(9,10.2f)==null && copy.Ground(copy.Spawn)==.5f,"custom map roundtrip");
+            Check(copy.Support(0,4.5f,out int id)==4 && id==3,"unordered platform support");
+            var p=new Runner{Map=copy,Foot=new Vector2(0,4.01f),Grounded=false,Velocity=Vector2.down*3};
+            p.Tick(c,0,0,false,false,false,false,true,1);
+            Check(p.Grounded && p.Floor==3 && p.Foot.y==4,"edited platform landing");
+            for(int i=1;i<40;i++)p.Tick(c,i*BattleClock.StepMs,0,false,false,i==1,false,true,1);
+            Check(p.Floor==2 && p.Foot.y==3,"drop to edited lower deck");
+            var point=new Vector2(0,0);
+            copy.Slide(ref point);
+            Check(point.x<0 && Mathf.Abs(point.y-copy.Ground(point.x))<.001f,"ascending ramp slide");
+            copy.Decks.Add(new Vector3(-3,1,3));
+            Check(copy.Error(9,10.2f)!=null && map.Decks.Count==3,"reject buried platform and isolate draft");
         }
 
         static void MotionChecks(TrainingConfig c)
@@ -343,7 +366,7 @@ namespace Jimi
             }
             Vector2 Dash(Vector2 start,float angle)
             {
-                var runner=new Runner{Foot=start,Grounded=start.y==Runner.Ground(start.x)};
+                var runner=new Runner{Foot=start,Grounded=start.y==new ArenaMap().Ground(start.x)};
                 var s=new Katana(2);
                 s.Tick(0,c,Keys.Primary,Keys.Primary,angle);
                 s.Tick(300,c,Keys.SheathA|Keys.SheathB,0,angle);
@@ -364,7 +387,7 @@ namespace Jimi
             var wall=Dash(new Vector2(8.5f,0),30);
             Check(Mathf.Abs(wall.x-8.7f)<.001f && Mathf.Abs(wall.y-3.375f)<.001f,"wall slide");
             var ramp=Dash(new Vector2(-4.5f,.5f),-170);
-            Check(ramp.x<-5 && Mathf.Abs(ramp.y-Runner.Ground(ramp.x))<.001f,"ramp tangent");
+            Check(ramp.x<-5 && Mathf.Abs(ramp.y-new ArenaMap().Ground(ramp.x))<.001f,"ramp tangent");
         }
 
         static void ThirdChecks(TrainingConfig c)

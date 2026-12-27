@@ -93,7 +93,7 @@ namespace Jimi
 
         void Capture(InputEventPtr evt,InputDevice device)
         {
-            if(bindings==null || (!evt.IsA<StateEvent>() && !evt.IsA<DeltaStateEvent>())) return;
+            if(draft!=null || bindings==null || (!evt.IsA<StateEvent>() && !evt.IsA<DeltaStateEvent>())) return;
             for(int i=0;i<bindings.Length;i++)
             for(int j=0;j<bindings[i].Length;j++)
             {

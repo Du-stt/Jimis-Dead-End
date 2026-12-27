@@ -47,6 +47,8 @@ namespace Jimi
             }
         }
         public Runner Bounds;
+        static readonly ArenaMap DefaultMap=new();
+        ArenaMap Map=>Bounds?.Map??DefaultMap;
         public bool Outside(Vector2 p)
         {
             float margin=Rules.CleanupMargin*.001f;
@@ -210,7 +212,7 @@ namespace Jimi
                         Mathf.Atan2(w.Forward.y,w.Forward.x)*Mathf.Rad2Deg);
                 }
                 w.Distance+=step;w.Center+=travel;
-                if(Outside(w.Center) || w.Distance>=range || w.Center.y<=Runner.Ground(w.Center.x))Waves.RemoveAt(i);
+                if(Outside(w.Center) || w.Distance>=range || w.Center.y<=Map.Ground(w.Center.x))Waves.RemoveAt(i);
             }
         }
     }

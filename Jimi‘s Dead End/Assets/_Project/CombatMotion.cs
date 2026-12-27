@@ -21,15 +21,7 @@ namespace Jimi
         {
             helmLanded=false;
             float foot=Origin.y-.5f;
-            landingFloor=0;
-            landingY=Runner.Ground(Origin.x);
-            // Return to the takeoff platform or the nearest supporting surface below.
-            if(Runner.OnDeck(Origin.x))
-                for(int i=2;i>=1;i--)
-                    if(Runner.Height(i)<=foot+.0001f)
-                    {
-                        landingFloor=i;landingY=Runner.Height(i);break;
-                    }
+            landingY=Map.Support(Origin.x,foot+.0001f,out landingFloor);
             float height=cast.Skill.Travel*.001f;
             HelmPeakY=foot+height;
             double duration=ActiveMs-StartMs;
@@ -95,21 +87,20 @@ namespace Jimi
             if(delta==Vector2.zero)return;
             var dest=p.Foot+delta;
             dest.x=Mathf.Clamp(dest.x,-p.Limit,p.Limit);
-            float ground=Runner.Ground(dest.x);
+            float ground=p.Map.Ground(dest.x);
             // Remove only motion into the surface. Re-evaluate each step at corners.
-            if((dash || retreat) && dest.y<ground && dest.x>-6 && dest.x<-4)
+            if((dash || retreat) && dest.y<ground)
             {
-                // The ramp is x + y = -4 with unit normal (1,1)/sqrt(2).
-                float correction=(ground-dest.y)*.5f;
-                dest.x=Mathf.Min(-4,dest.x+correction);
-                ground=Runner.Ground(dest.x);
+                p.Map.Slide(ref dest);
+                dest.x=Mathf.Clamp(dest.x,-p.Limit,p.Limit);
+                ground=p.Map.Ground(dest.x);
                 dest.y=ground;
             }
             if(p.Grounded && p.Floor==0 && delta.y==0)dest.y=ground;
             p.Foot=dest;
             p.Constrain();
             if(dest.y<=ground){p.Foot.y=ground;p.Grounded=true;p.Floor=0;}
-            else if(delta.y!=0 || p.Floor==0 || !Runner.OnDeck(dest.x)){p.Grounded=false;p.Floor=0;}
+            else if(delta.y!=0 || p.Floor==0 || !p.Map.OnDeck(p.Floor,dest.x)){p.Grounded=false;p.Floor=0;}
         }
     }
 
@@ -142,7 +133,7 @@ namespace Jimi
             {
                 var shot=shots[i];
                 shot.Position+=shot.Velocity*Runner.Dt;
-                if(sword.Outside(shot.Position) || Now>=shot.End || shot.Position.y<Runner.Ground(shot.Position.x)){shots.RemoveAt(i);continue;}
+                if(sword.Outside(shot.Position) || Now>=shot.End || shot.Position.y<player.Map.Ground(shot.Position.x)){shots.RemoveAt(i);continue;}
                 if(sword.Id==5 && sword.To>sword.From && sword.Contact(shot.Position-Origin,.15f))
                 {
                     sword.Reflect(shot.Position,shot.Velocity);shots.RemoveAt(i);continue;

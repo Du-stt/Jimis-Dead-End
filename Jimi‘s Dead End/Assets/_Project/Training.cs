@@ -107,6 +107,8 @@ namespace Jimi
                     action.Length=scaled.Length;
                     action.Radius=scaled.Radius;
                 }
+                if(wide && player!=null && player.Map.Error(combat.ArenaWidth*.0005f,combat.ArenaHeight*.001f)!=null)
+                    throw new Exception("Map exceeds new bounds");
                 rules=combat;
                 zoom=rules.CameraViewRatio;
                 if(player!=null)SetBounds();
@@ -139,6 +141,7 @@ namespace Jimi
             ResetFight();
             CreateArt();
             art.Load();
+            if(Environment.GetCommandLineArgs().Contains("-jimiMap"))OpenMap();
         }
         void ResetFight()
         {
@@ -147,15 +150,17 @@ namespace Jimi
             sword = new Katana(config.Seed,rules){Body=new Defense(config)};
             shots.Clear();pattern=0;nextStrike=rules.AttackPeriodMs;
             ticks = 0;
-            targets = dual
-                ? new[]{new TrainingTarget(1,.90f,firstMode), new TrainingTarget(2,2f)}
-                : new[]{new TrainingTarget(1,1.45f,firstMode)};
+            SetBounds();
+            var map=player.Map=ReadMap();
+            player.Foot=new Vector2(map.Spawn,map.Ground(map.Spawn));
+            TrainingTarget Target(int id,float x)=>new(id,x,id==1?firstMode:TargetMode.Normal,map.Ground(x));
+            targets=dual?new[]{Target(1,map.First),Target(2,map.Second)}:new[]{Target(1,map.Single)};
             stepRequested = false;
-            previous = view = Vector2.zero;
+            previous = view = player.Foot;
             inputEpochMs=RealMs;
             ResetControls();
             aim=0;
-            SetBounds();
+            cameraState.Center=player.Foot;
             cameraState.Follow(player,rules,new Vector2(Screen.width,Screen.height),Vector2.zero,zoom,0);
         }
 
@@ -196,6 +201,13 @@ namespace Jimi
                 bindings=BindControls(config,rules);
                 ResetControls();
             }
+            if(draft!=null)
+            {
+                if(k.escapeKey.wasPressedThisFrame)CloseMap(false);
+                else if(k.ctrlKey.isPressed && k.zKey.wasPressedThisFrame)UndoMap();
+                return;
+            }
+            if(!menu && k.mKey.wasPressedThisFrame){OpenMap();return;}
             noticeTime -= Time.unscaledDeltaTime;
             if (k.escapeKey.wasPressedThisFrame) { menu = !menu; held=timeline.Flush(); return; }
             if (menu) { held=timeline.Flush(); return; }
