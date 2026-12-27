@@ -203,6 +203,11 @@ namespace Jimi
             Check(new AttackPose(s,200+BattleClock.StepMs,0).Trail>0,"slash arc");
             Press(300);
             var stop=new AttackPose(s,300,0);
+            float late=new AttackPose(s,370,0).Trail;
+            Check(AttackPose.TrailWidth(0,1)==0 && AttackPose.TrailWidth(1,1)==1 &&
+                AttackPose.TrailWidth(.2f,1)<AttackPose.TrailWidth(.8f,1),"taper from cutting edge to tail");
+            Check(late>0 && late<stop.Trail && AttackPose.TrailWidth(1,late)<late &&
+                AttackPose.TrailWidth(1,0)==0,"thin before fading out");
             Press(500);
             var recover=new AttackPose(s,500,0);
             Check(stop.Angle==-60 && recover.Angle>stop.Angle && recover.Drive<stop.Drive,"slash recovery");

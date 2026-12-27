@@ -34,6 +34,14 @@ namespace Jimi
             Reach=Mathf.Lerp(1.32f,move.Length*.001f,Drive);
         }
 
+        // Distance along the trail runs from the oldest tip (0) to the blade (1).
+        // The silver body collapses faster than the white cutting edge on release.
+        public static float TrailWidth(float position,float strength)
+        {
+            float life=Mathf.Clamp01(strength);
+            return Mathf.SmoothStep(0,1,position)*life*(.35f+.65f*life);
+        }
+
         static float Progress(double now,double start,double end) =>
             end<=start ? (now>=start?1:0) : Mathf.Clamp01((float)((now-start)/(end-start)));
     }
@@ -75,18 +83,19 @@ namespace Jimi
         {
             Vector2 d=Katana.Dir(sword.Angle), n=new Vector2(-d.y,d.x);
             var tip=origin+d*length;
-            Line(origin+d*.12f,tip,Fade(Outline,.42f*strength),.22f);
+            float width=AttackPose.TrailWidth(1,strength);
+            Line(origin+d*.12f,tip,Fade(Outline,.42f*strength),.22f*width);
             for(int side=-1;side<=1;side+=2)
             {
-                Vector2 offset=n*(side*.105f*length);
-                Line(origin+offset+d*(.28f*length),origin+offset*.22f+d*(.89f*length),Fade(White,strength),.035f);
+                Vector2 offset=n*(side*.105f*length*width);
+                Line(origin+offset+d*(.28f*length),origin+offset*.22f+d*(.89f*length),Fade(White,strength),.035f*strength);
             }
             var matrix=GUI.matrix;
             var point=ScreenPoint(tip);
             GUIUtility.RotateAroundPivot(-sword.Angle,point);
             float size=length*Unit;
             GUI.color=Fade(White,strength);
-            GUI.DrawTexture(new Rect(point.x-size*.77f,point.y-size*.16f,size*.77f,size*.32f),art["Thrust"]??spike);
+            GUI.DrawTexture(new Rect(point.x-size*.77f,point.y-size*.16f*width,size*.77f,size*.32f*width),art["Thrust"]??spike);
             GUI.matrix=matrix;
             GUI.color=Color.white;
         }
@@ -94,11 +103,30 @@ namespace Jimi
         void DrawSlash(Vector2 origin,float length,float strength)
         {
             float end=sword.Blade(sword.To);
-            float start=sword.Blade(Mathf.Max(0,sword.To-.82f*strength));
-            Arc(origin,length*.78f,start,end,Fade(Outline,.62f*strength),length*.32f);
-            Arc(origin,length*.91f,start,end,Fade(Silver,.86f*strength),length*.13f);
-            Arc(origin,length*.98f,Mathf.Lerp(start,end,.22f),end,Fade(White,strength),length*.045f);
-            Arc(origin,length*.63f,Mathf.Lerp(start,end,.4f),end,Fade(White,strength),.038f);
+            float start=sword.Blade(Mathf.Max(0,sword.To-.82f*Mathf.Sqrt(strength)));
+            float span=Mathf.Abs(end-start);
+            if(span<.1f)return;
+            int count=Mathf.CeilToInt(span/4f);
+            Vector2 a=Katana.Dir(start)*length;
+            for(int i=1;i<=count;i++)
+            {
+                float u=(i-.5f)/count;
+                Vector2 b=Katana.Dir(Mathf.Lerp(start,end,(float)i/count))*length;
+                float width=AttackPose.TrailWidth(u,strength);
+                float edge=Mathf.Sqrt(width);
+                float light=Mathf.Sqrt(strength)*Mathf.SmoothStep(0,1,u*3);
+                // Anchor all layers to the outer edge so the tail converges to a point.
+                void Band(float radius,float thickness,int color,float alpha)
+                {
+                    if(thickness*Unit<.35f)return;
+                    Line(origin+a*radius,origin+b*radius,Fade(color,alpha),thickness);
+                }
+                Band(1-.20f*width,length*.39f*width,Outline,.72f*light);
+                Band(1-.082f*width,length*.15f*width,Silver,.94f*light);
+                Band(1-.024f*edge,length*.048f*edge,White,light);
+                Band(1-.33f*width,.035f*edge,White,light*width);
+                a=b;
+            }
         }
 
         void DrawPose(Vector2 origin,float face,AttackPose pose)

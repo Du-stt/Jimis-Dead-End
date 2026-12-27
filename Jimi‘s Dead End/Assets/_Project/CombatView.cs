@@ -75,9 +75,14 @@ namespace Jimi
             if(b.Rolling(Now) || Now<b.PerfectEnd || sword.Success)Arc(p,.73f,0,360,Color.white,.04f);
             if(Now<b.StunEnd)Arc(p,.55f,0,360,Ink(0xff6258),.1f);
             if(sword.Id==10 && Now<sword.StartMs+200)Arc(sword.StartPoint,.46f,0,360,Color.gray);
-            if(sword.Id==15 && Now<sword.RecoveryMs+100)Line(sword.StartPoint,p,Color.white,.095f);
-            if(sword.Id==14 && sword.To>0 && Now<sword.RecoveryMs+80)
-                Line(p,p+Katana.Dir(sword.Angle+35)*1.7f,Color.white,.075f);
+            if(sword.Id is 14 or 15 && sword.To>0)
+            {
+                bool dash=sword.Id==15;
+                float life=1-Mathf.SmoothStep(0,1,(float)(Now-sword.RecoveryMs)/(dash?100:80));
+                if(life>0)
+                    Line(dash?sword.StartPoint:p,dash?p:p+Katana.Dir(sword.Angle+35)*1.7f,
+                        Fade(White,Mathf.Sqrt(life)),(dash?.095f:.075f)*AttackPose.TrailWidth(1,life));
+            }
             for(int i=0;i<sword.Level;i++)
             {
                 var u=p+Katana.Dir((float)Now*.12f+120*i)*.61f;
@@ -98,7 +103,15 @@ namespace Jimi
             foreach(var wave in sword.Waves)
             {
                 if(wave.Reflected){Arc(wave.Center,.15f,0,360,Color.white,.12f);continue;}
-                for(int i=-8;i<8;i++)Line(wave.Point(i/8f),wave.Point((i+1)/8f),wave.Owner.Success?Color.white:Ink(0xceced5),wave.Owner.Success?.125f:.07f);
+                float range=wave.Owner.Skill.WaveRange*.001f;
+                float life=Mathf.Clamp01((range-wave.Distance)/(.18f*range));
+                var color=Fade(wave.Owner.Success?White:0xceced5,Mathf.Sqrt(life));
+                for(int i=-8;i<8;i++)
+                {
+                    float edge=1-Mathf.Abs(i+.5f)/8;
+                    float width=AttackPose.TrailWidth(.18f+.82f*edge,life);
+                    Line(wave.Point(i/8f),wave.Point((i+1)/8f),color,(wave.Owner.Success?.14f:.085f)*width);
+                }
             }
             foreach(var shot in shots)Arc(shot.Position,.15f,0,360,Ink(0xff6142),.13f);
             if(practice && nextStrike-Now<600 && pattern%3!=1)Arc(targets[0].Center,2.35f,0,360,Ink(0xff6142),.055f);
