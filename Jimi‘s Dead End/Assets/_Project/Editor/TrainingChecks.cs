@@ -374,8 +374,13 @@ namespace Jimi
             Step(1475);
             Check(s.Marks.Count==1 && s.Hits==0 && new AttackPose(s,1475,0).Trail==0,"299ms hold");
             Step(1476);
-            Check(s.Columns.Count==1 && s.Hits==1 && s.HelmFlashMs==1476,"300ms column and flash");
-            for(int i=1;i<5;i++)Step(1476+i*80);
+            Check(s.Columns.Count==1 && s.Hits==0 && s.HelmFlashMs==1476,"300ms column and flash");
+            Step(1525);Check(s.Hits==0 && s.Columns[0].Recorded.Count==0,"no hit in sweep");
+            for(int i=0;i<5;i++)
+            {
+                Step(1526+i*80);
+                Check(s.Hits==i+1 && s.Columns[0].Sent==i+1,"stationary pulse "+i);
+            }
             Check(s.Level==2 && s.Hits==5,"one mark from three levels");
             Sheathe();Step(700,l,hold);Step(751,0,hold);Step(755,r,k|l);Step(950);
             s.Interrupt(960);Step(1200);
@@ -388,11 +393,26 @@ namespace Jimi
             Sheathe();Step(700,l,hold);Step(751,0,hold);Step(755,r,k|l);Step(1176);
             Check(!jumper.Grounded && s.Hits==0 && s.ActiveMs>1176,"air helm waits for floor");
             Step(s.ActiveMs+1);
-            Check(jumper.Grounded && jumper.Floor==1 && jumper.Foot.y==2 && s.Hits==1,"helm lands on deck");
+            Check(jumper.Grounded && jumper.Floor==1 && jumper.Foot.y==2 && s.Hits==0,"helm lands on deck");
+            Step(s.HelmFlashMs+Katana.SweepMs);
+            Check(s.Hits==1,"deck sweep reaches bottom");
             c.HelmDelayMs=300;
             point=new Vector2(0,.5f);
             Sheathe();Step(700,Keys.Guard);Check(s.Id==15 && !s.Body.Guarding,"instant iai");
-            s.Resolve(700,new Vector2(1,.55f),Training.Radius,c,target);s.Counter(710);Step(900);Step(1401);Check(s.Hits==1,"delayed iai");
+            s.ResolveAll(700,new Vector2(1,.55f),c,targets);s.Counter(710);
+            s.Origin=new Vector2(1,.55f);
+            s.Tick(800,c,0,0,0);
+            s.ResolveAll(800,new Vector2(4.5f,.55f),c,targets);
+            Step(900);Step(1399);
+            Check(s.Impacts.Active.Count==0 && s.Hits==0,"no early iai burst");
+            Step(1400);
+            int crosses=0;
+            foreach(var effect in s.Impacts.Active)
+                if(effect.Type==ImpactEffects.Kind.Cross)crosses++;
+            Check(s.Hits==1 && crosses>=16 && s.Impacts.Active.Count==crosses+1,"successful iai path and one hit");
+            Step(1700);Check(s.Impacts.Active.Count==0,"effects expire");
+            Sheathe();Step(700,Keys.Guard);s.ResolveAll(700,new Vector2(1,.55f),c,targets);Step(1401);
+            Check(s.Hits==1 && s.Impacts.Active.Count==1 && s.Impacts.Active[0].Type==ImpactEffects.Kind.Slash,"failed iai no crosses");
             Sheathe();Step(700,l);Step(751);Step(850);
             Check(s.Id==14 && s.BuffEndMs>0,"iai buff");
             Sheathe();Step(700,l,hold);Step(730,r,hold|l);Step(790);
@@ -402,8 +422,20 @@ namespace Jimi
             Step(1200,l,hold);Step(1230,r,hold|l);
             Check(s.Id==13 && s.Marks.Count==3 && s.Level==3,"triple priority");
             Step(1651);Step(1951);s.Interrupt(1952);
-            for(int i=1;i<7;i++)Step(1951+i*80);
+            Step(2000);Check(s.Hits==0,"interrupted sweep persists");
+            for(int i=0;i<7;i++)
+            {
+                Step(2001+i*80);
+                Check(s.Hits==3*(i+1) && s.Columns.Count==3 && s.Columns[0].Sent==i+1,"seven stationary pulses");
+                Check(s.Impacts.Active.Count==(i==0?3:6),"independent overlapping slashes");
+            }
             Check(s.Hits==21 && s.Level==0,"overlap persists");
+            Step(2610);Check(s.Columns.Count==0,"column fade complete");
+            var feedback=new ImpactEffects();
+            foreach(var type in new[]{"Slash","Pierce","Blunt","None"})feedback.Contact(0,point,type,25,true);
+            Check(feedback.Active.Count==3 && feedback.Active[0].Angle>=0 && feedback.Active[0].Angle<360 &&
+                feedback.Active[1].Type==ImpactEffects.Kind.Pierce && feedback.Active[1].Angle==25 &&
+                feedback.Active[2].Type==ImpactEffects.Kind.Blunt,"physical effect mapping");
             s=new Katana(3){Spirit=100};s.SetLevel(3,0);Step(0,k);
             Check(s.Id==6 && s.Spirit==85,"spirit one");
             Step(500,k);Step(551);Check(s.Id==7 && s.Spirit==50,"spirit two");

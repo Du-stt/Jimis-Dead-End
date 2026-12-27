@@ -68,17 +68,87 @@ namespace Jimi
             }
             style.fontSize=17;style.normal.textColor=Ink(0xffefcf);
         }
+        Texture2D cutLight;
+        static Texture2D CreateCutLight()
+        {
+            var texture=Canvas(256,32);
+            texture.filterMode=FilterMode.Bilinear;
+            texture.wrapMode=TextureWrapMode.Clamp;
+            for(int x=0;x<256;x++)
+            for(int y=0;y<32;y++)
+            {
+                float weight=1-Mathf.Abs((x-127.5f)/127.5f);
+                float edge=Mathf.Abs((y-15.5f)/16f);
+                float v=edge/Mathf.Max(.001f,weight);
+                Color color=v<.33f?Ink(White):v<.57f?Ink(Silver):Ink(Outline);
+                color.a=Mathf.Clamp01((weight-edge)*14)*(v<.57f?1:.84f);
+                texture.SetPixel(x,y,color);
+            }
+            texture.Apply(false,true);
+            return texture;
+        }
+
+        void Cut(Vector2 center,float angle,float length,float width,float opacity)
+        {
+            var at=ScreenPoint(center);
+            var matrix=GUI.matrix;
+            GUIUtility.RotateAroundPivot(-angle,at);
+            GUI.color=Fade(White,opacity);
+            GUI.DrawTexture(new Rect(at.x-length*Unit*.5f,at.y-width*Unit*.5f,length*Unit,width*Unit),cutLight);
+            GUI.color=Color.white;
+            GUI.matrix=matrix;
+        }
+
+        void DrawImpacts()
+        {
+            foreach(var e in sword.Impacts.Active)
+            {
+                float age=Mathf.Clamp01((float)(Now-e.StartMs)/e.DurationMs);
+                float life=1-Mathf.SmoothStep(0,1,age);
+                float reach=e.Size*Mathf.Lerp(.72f,1.12f,Mathf.SmoothStep(0,1,age*3));
+                float alpha=e.Opacity*Mathf.Sqrt(life);
+                var p=e.Position;
+                var d=Katana.Dir(e.Angle);
+                switch(e.Type)
+                {
+                    case ImpactEffects.Kind.Slash:
+                        Cut(p,e.Angle,2.15f*reach,.19f*life,alpha);
+                        Cut(p+Vector2.Perpendicular(d)*.07f-d*.19f,e.Angle,1.05f*reach,.046f*life,alpha*.8f);
+                        break;
+                    case ImpactEffects.Kind.Pierce:
+                        Cut(p+d*(age*.7f-.1f),e.Angle,1.65f*reach,.15f*life,alpha);
+                        for(int sign=-1;sign<=1;sign+=2)
+                        {
+                            var exit=Katana.Dir(e.Angle+sign*19);
+                            Cut(p+exit*(.28f+.52f*age),e.Angle+sign*19,.65f*reach,.08f*life,alpha);
+                        }
+                        break;
+                    case ImpactEffects.Kind.Blunt:
+                        Arc(p,(.13f+.43f*age)*e.Size,0,360,Fade(White,alpha),.09f*life);
+                        for(int i=0;i<7;i++)
+                        {
+                            float angle=e.Angle+i*360f/7;
+                            Cut(p+Katana.Dir(angle)*(.27f+.46f*age),angle,.49f*life,.16f*life,alpha);
+                        }
+                        break;
+                    case ImpactEffects.Kind.Cross:
+                        Cut(p,e.Angle,1.56f*reach,.17f*life,alpha);
+                        Cut(p,e.Angle+90,1.24f*reach,.13f*life,alpha);
+                        break;
+                }
+            }
+        }
+
         void DrawHelmBeam(Katana.Cast a)
         {
-            float age=Mathf.Clamp01((float)(Now-a.ColumnStartMs)/((a.Count-1)*80));
+            float progress=Mathf.Clamp01((float)(Now-a.ColumnStartMs)/Katana.SweepMs);
             float height=a.Rules.ColumnHeight*.001f;
             float width=a.Rules.ColumnWidth*.001f;
-            float progress=Mathf.SmoothStep(0,1,.08f+age*1.34f);
-            float life=1-Mathf.SmoothStep(0,1,(age-.58f)/.42f);
+            float life=1-Mathf.SmoothStep(0,1,(float)(Now-a.LastPulseMs)/Katana.ColumnFadeMs);
             var top=a.Origin+Vector2.up*(height*.5f);
             var head=top-Vector2.up*(height*progress);
             // Keep the leading edge bright while the old end tapers and catches up.
-            float span=Mathf.Min(progress,.64f)*height*Mathf.Sqrt(life);
+            float span=progress*height*Mathf.Sqrt(life);
             float front=width*AttackPose.TrailWidth(1,life);
             for(int i=0;i<20;i++)
             {

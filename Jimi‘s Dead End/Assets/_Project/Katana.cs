@@ -136,7 +136,7 @@ namespace Jimi
             if(id==11)sheathFace=Mathf.Sign(Dir(Aim).x);
             if(id!=13)Marks.Clear();
             if(id==10)cast.Vector=Grounded?Vector2.left*Mathf.Sign(Dir(Aim).x):-Dir(Aim);
-            if(id==15){cast.DueMs=RecoveryMs+500;delayed.Add(cast);}
+            if(id==15){cast.Path=new List<Vector2>(16){Origin};cast.DueMs=RecoveryMs+500;delayed.Add(cast);}
             ClearIntent();
             Log(t,$"cast {Attack.Id:D7}");
         }

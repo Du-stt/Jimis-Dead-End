@@ -267,17 +267,6 @@ namespace Jimi
                 Line(glint-normal*.15f,glint+normal*.15f,Fade(White,pose.Pull),.045f);
             }
             if(pose.Trail>0 && !pose.Slash) DrawThrust(bladePath.At(sword.To,origin),length,pose.Trail);
-            foreach(var target in targets)
-            {
-                float age=(float)(Now-target.LastHitMs)/160;
-                if(age>=1 || target.LastDamage==0) continue;
-                for(int i=0;i<6;i++)
-                {
-                    var ray=Katana.Dir(30+i*60+target.Id*13);
-                    var start=target.Center+ray*(.13f+.52f*age);
-                    Line(start,start+ray*(.36f*(1-age)),Fade(i%2==0?Silver:White,1-age),.052f);
-                }
-            }
         }
     }
 }

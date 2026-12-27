@@ -6,6 +6,8 @@ namespace Jimi
 {
     public sealed partial class Katana
     {
+        public const int SweepMs=50,ColumnIntervalMs=80,ColumnFadeMs=110;
+        public readonly ImpactEffects Impacts=new();
         public sealed class Cast
         {
             public readonly HitLedger Ledger;
@@ -15,6 +17,8 @@ namespace Jimi
             public readonly Skill Skill;
             public readonly int Level;
             public readonly List<TrainingTarget> Recorded=new();
+            public List<Vector2> Path;
+            public double LastPulseMs=>ColumnStartMs+SweepMs+(Count-1)*ColumnIntervalMs;
             public Vector2 Origin,Vector;
             public float Aim;
             public bool Success,Reward;
@@ -50,11 +54,12 @@ namespace Jimi
             if(a.Reward || Body.HP<=0)return;
             a.Reward=true;SetLevel(Level+1,t);
         }
-        void Hit(Cast a,double t,TrainingConfig c,TrainingTarget target,int segment,double ratio=1,int? value=null,bool wave=false)
+        void Hit(Cast a,double t,TrainingConfig c,TrainingTarget target,int segment,double ratio=1,int? value=null,bool wave=false,Vector2? contact=null,float? direction=null)
         {
             if(!a.Ledger.TryHit(target.Id,1,segment,1,a.Source.CritRate,target.Mode==TargetMode.Invincible,out var crit,out var gain))return;
             int id=a.Move.Id-100100;
             int amount=target.Mode==TargetMode.Normal?Damage(a.Source,a.Move,c,crit,ratio*(1+.2*a.Level),value):0;
+            Impacts.Contact(t,contact??target.Center,a.Move.PhysicalType,direction??a.Aim,amount>0);
             target.Stagger=Math.Min(a.Rules.StaggerThreshold,target.Stagger+amount*a.Rules.StaggerRatio*.001f);
             target.LastDamage=amount;target.LastHitMs=t;target.Critical=crit;
             target.Total+=amount;target.Hits++;Total+=amount;
@@ -93,8 +98,12 @@ namespace Jimi
                 return;
             }
             if(!Contact(target.Center-origin,radius))return;
-            Hit(cast,now,config,target,0);
-            if(Id is 7 or 14)Hit(cast,now,config,target,1);
+            var blade=Dir(Attack.PhysicalType=="Pierce"?Angle:Blade((From+To)*.5f));
+            float reach=Attack.Length*.001f*(Attack.PhysicalType=="Pierce"?To:1);
+            var nearest=origin+blade*Mathf.Clamp(Vector2.Dot(target.Center-origin,blade),0,reach);
+            var contact=target.Center+Vector2.ClampMagnitude(nearest-target.Center,radius);
+            Hit(cast,now,config,target,0,contact:contact,direction:Angle);
+            if(Id is 7 or 14)Hit(cast,now,config,target,1,contact:contact);
         }
         static float SegmentDistance(Vector2 p,Vector2 a,Vector2 b)
         {
@@ -102,33 +111,40 @@ namespace Jimi
             return (p-a-d*Mathf.Clamp01(Vector2.Dot(p-a,d)/Mathf.Max(1e-8f,d.sqrMagnitude))).magnitude;
         }
         public double HelmFlashMs {get;private set;}=double.NegativeInfinity;
-        void Generate(double now,TrainingTarget[] targets)
+        void Generate(double now)
         {
             int spent=Math.Min(Level,Marks.Count);
             if(spent>0)HelmFlashMs=now;
             for(int i=Marks.Count-spent;i<Marks.Count;i++)
             {
                 var a=Fork(cast);
-                a.Origin=Marks[i];a.Count=spent==3?7:5;a.ColumnStartMs=a.DueMs=now;
-                foreach(var target in targets)
-                {
-                    Vector2 d=target.Center-a.Origin;
-                    var nearest=new Vector2(Math.Max(0,Math.Abs(d.x)-a.Rules.ColumnWidth*.0005f),
-                        Math.Max(0,Math.Abs(d.y)-a.Rules.ColumnHeight*.0005f));
-                    if(nearest.magnitude<=Training.Radius && target.Mode!=TargetMode.Invincible)a.Recorded.Add(target);
-                }
+                a.Origin=Marks[i];a.Count=spent==3?7:5;
+                a.ColumnStartMs=now;a.DueMs=now+SweepMs;
                 Columns.Add(a);
             }
             Marks.Clear();SetLevel(Level-spent,now);
         }
+        static void LockColumn(Cast a,TrainingTarget[] targets)
+        {
+            foreach(var target in targets)
+            {
+                Vector2 d=target.Center-a.Origin;
+                var nearest=new Vector2(Math.Max(0,Math.Abs(d.x)-a.Rules.ColumnWidth*.0005f),
+                    Math.Max(0,Math.Abs(d.y)-a.Rules.ColumnHeight*.0005f));
+                if(nearest.magnitude<=Training.Radius && target.Mode!=TargetMode.Invincible)a.Recorded.Add(target);
+            }
+        }
+
         public void Reflect(Vector2 position,Vector2 velocity)
         {
             Waves.Add(new Wave{Owner=Fork(cast),Center=position,Forward=-velocity.normalized,Reflected=true});
         }
         public void ResolveAll(double now,Vector2 origin,TrainingConfig c,TrainingTarget[] targets)
         {
+            Impacts.Advance(now);
+            if(Id==15 && To>From && cast.Path[cast.Path.Count-1]!=origin)cast.Path.Add(origin);
             foreach(var target in targets)Resolve(now,origin,Training.Radius,c,target);
-            if(Id==13 && helmLanded && now+1e-6>=ActiveMs && Marks.Count>0)Generate(now,targets);
+            if(Id==13 && helmLanded && now+1e-6>=ActiveMs && Marks.Count>0)Generate(now);
             if(To>From && Id is 6 or 7 or 9 or 10)
             {
                 int due=Id==9?Math.Min(cast.Count,1+(int)(Math.Max(0,now-ActiveMs)*Snapshot.AttackSpeed/(1000d*cast.Rules.BlueIntervalMs))):Id==7?2:1;
@@ -142,16 +158,21 @@ namespace Jimi
             {
                 var a=delayed[i];
                 if(now<a.DueMs)continue;
+                if(a.Success)Impacts.CounterPath(now,a.Path);
                 foreach(var target in a.Recorded)Hit(a,now,c,target,0,a.Success?2:1);
                 delayed.RemoveAt(i);
             }
             for(int i=Columns.Count-1;i>=0;i--)
             {
                 var a=Columns[i];
-                if(now<a.DueMs)continue;
-                foreach(var target in a.Recorded)Hit(a,now,c,target,a.Sent);
-                a.DueMs+=80;
-                if(++a.Sent==a.Count)Columns.RemoveAt(i);
+                // Only the stationary beam deals damage. Keep its tail through the last pulse.
+                while(a.Sent<a.Count && now+1e-6>=a.DueMs)
+                {
+                    if(a.Sent==0)LockColumn(a,targets);
+                    foreach(var target in a.Recorded)Hit(a,now,c,target,a.Sent);
+                    a.Sent++;a.DueMs+=ColumnIntervalMs;
+                }
+                if(now>=a.LastPulseMs+ColumnFadeMs)Columns.RemoveAt(i);
             }
             for(int i=Waves.Count-1;i>=0;i--)
             {
@@ -166,7 +187,9 @@ namespace Jimi
                     var point=w.Point(y);
                     if(SegmentDistance(target.Center,point,point+travel)>Training.Radius+(w.Reflected?.15f:m.WaveWidth*.0005f))continue;
                     Hit(a,now,c,target,w.Segment,w.Reflected?a.Rules.ReflectRatio*.001:a.Success?1.2:1,
-                        w.Reflected?a.Rules.TestMotionValue:m.WaveValue,true);
+                        w.Reflected?a.Rules.TestMotionValue:m.WaveValue,true,
+                        target.Center+Vector2.ClampMagnitude(point-target.Center,Training.Radius),
+                        Mathf.Atan2(w.Forward.y,w.Forward.x)*Mathf.Rad2Deg);
                 }
                 w.Distance+=step;w.Center+=travel;
                 if(w.Distance>=range || w.Center.y<=Runner.Ground(w.Center.x))Waves.RemoveAt(i);

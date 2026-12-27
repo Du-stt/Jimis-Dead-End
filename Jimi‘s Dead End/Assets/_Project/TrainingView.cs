@@ -41,8 +41,9 @@ namespace Jimi
             }
             cat.Apply();
             spike=CreateSpike();
+            cutLight=CreateCutLight();
         }
-        void OnDestroy() { art.Clear(); Destroy(cat); Destroy(sky); Destroy(spike); Destroy(counterClip); }
+        void OnDestroy() { art.Clear(); Destroy(cat); Destroy(sky); Destroy(spike); Destroy(cutLight); Destroy(counterClip); }
 
         void Block(Rect rect, Color color)
         {
@@ -155,6 +156,7 @@ namespace Jimi
             bool live=a!=null && sword.To>sword.From;
             DrawPose(p,face,new AttackPose(sword,Now,aim));
             CombatEffects(p);
+            DrawImpacts();
             if(!shapes)return;
             foreach(var target in targets)
                 Arc(target.Center,Radius,0,360,target.Mode==TargetMode.Guard?Color.magenta:new Color(1,.55f,0));
