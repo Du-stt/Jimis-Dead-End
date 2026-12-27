@@ -46,6 +46,17 @@ namespace Jimi
         public static void Run()
         {
             TrainingArtImporter.Check();
+            var preview=UnityEditor.SceneManagement.EditorSceneManager.OpenPreviewScene("Assets/Scenes/SampleScene.unity");
+            try
+            {
+                TrainingScenery stage=null;
+                foreach(var root in preview.GetRootGameObjects())
+                    if(root.TryGetComponent(out TrainingScenery found))stage=found;
+                Check(stage && stage.View && stage.View.orthographic && stage.SkyFrame,"editable scenery and orthographic camera");
+                foreach(var renderer in stage.GetComponentsInChildren<SpriteRenderer>(true))
+                    Check(renderer.sprite && renderer.sharedMaterial,"sprite or material missing: "+renderer.name);
+            }
+            finally{UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(preview);}
             CheckPreview();
             var events=new InputTimeline();
             events.Record(2,0,true,5);

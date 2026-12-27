@@ -37,6 +37,8 @@ namespace Jimi
         bool wide;
         int zoom;
         ArenaCamera cameraState;
+        TrainingScenery scenery;
+        void LateUpdate()=>scenery.Follow(cameraState);
         void SetBounds()
         {
             player.HalfWidth=wide?rules.ArenaWidth*.0005f:9;
@@ -137,10 +139,12 @@ namespace Jimi
         void Notify(string text) { notice = text; noticeTime = 3; }
         void Awake()
         {
+            scenery=FindFirstObjectByType<TrainingScenery>(FindObjectsInactive.Include);
             LoadConfig(false);
             ResetFight();
             CreateArt();
             art.Load();
+            scenery.Preview(art);
             if(Environment.GetCommandLineArgs().Contains("-jimiMap"))OpenMap();
         }
         void ResetFight()
@@ -185,6 +189,7 @@ namespace Jimi
                     {
                         string folder=Path.Combine(Path.GetDirectoryName(WorkspaceConfig()),"TrainingArt");
                         Notify("ART OK / "+art.Reload(folder)+" PNG");
+                        scenery.Preview(art);
                     }
                     catch(Exception e) { Notify("ART FAILED / "+e.Message); Debug.LogWarning(e); }
                     break;

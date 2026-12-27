@@ -4,28 +4,11 @@ namespace Jimi
 {
     public sealed partial class Training
     {
-        Texture2D sky, cat;
+        Texture2D cat;
         static Color Ink(int rgb) => new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255);
         static Texture2D Canvas(int w,int h) => new Texture2D(w,h,TextureFormat.RGBA32,false){filterMode=FilterMode.Point};
         void CreateArt()
         {
-            sky = Canvas(640,360);
-            for (int x=0;x<640;x++)
-            for (int y=0;y<360;y++)
-            {
-                Color color = Color.Lerp(Ink(0xffad73),Ink(0x433664),Mathf.Clamp01((y-105)/245f));
-                if ((x-414)*(x-414)+(y-193)*(y-193)<43*43) color = Ink(0xffeab1);
-                if (Mathf.PerlinNoise(x*.008f,y*.16f)>.67f) color = Color.Lerp(color,Ink(0xfda583),.4f);
-                for (int layer=0;layer<3;layer++)
-                {
-                    float ridge = 95-layer*25 + Mathf.PerlinNoise(x*.009f,layer*8.2f)*98
-                        + Mathf.Abs(x-320)*.16f + Mathf.PerlinNoise(x*.07f,layer)*14;
-                    if (y<ridge) color=Ink(layer==0?0xb46369:layer==1?0x754769:0x422e50);
-                }
-                if (y<92) color=Color.Lerp(color,Ink(0x251e39),1-y/100f);
-                sky.SetPixel(x,y,color);
-            }
-            sky.Apply();
             string[] sprite = {
                 "..##........##..","..#o#......#o#..","..#oo######oo#..","..#oooooooooo#..",
                 ".#ooooowwwwooo#.",".#ooowwwwwwwww#.",".#oowww#www#ww#.",".#oowwwwwrwwww#.",
@@ -43,7 +26,7 @@ namespace Jimi
             spike=CreateSpike();
             cutLight=CreateCutLight();
         }
-        void OnDestroy() { art.Clear(); Destroy(cat); Destroy(sky); Destroy(spike); Destroy(cutLight); Destroy(counterClip); }
+        void OnDestroy() { art.Clear(); Destroy(cat); Destroy(spike); Destroy(cutLight); Destroy(counterClip); }
 
         void Block(Rect rect, Color color)
         {
@@ -52,9 +35,11 @@ namespace Jimi
             GUI.color=Color.white;
         }
         void Box(float x,float y,float w,float h,int rgb)
+            =>Box(x,y,w,h,Ink(rgb));
+        void Box(float x,float y,float w,float h,Color color)
         {
             Vector2 p=ScreenPoint(new Vector2(x,y+h));
-            Block(new Rect(p.x,p.y,w*Unit,h*Unit),Ink(rgb));
+            Block(new Rect(p.x,p.y,w*Unit,h*Unit),color);
         }
         void Line(Vector2 a,Vector2 b,Color color,float thick=.03f)
         {
@@ -80,6 +65,7 @@ namespace Jimi
         bool DrawArt(string name,float x,float y,float width,float height)
         {
             var t=art[name];
+            if(!t && name=="Platform")t=scenery.Platform;
             if(!t) return false;
             Vector2 at=ScreenPoint(new Vector2(x,y+height));
             GUI.DrawTexture(new Rect(at.x,at.y,Unit*width,Unit*height),t);
@@ -88,24 +74,6 @@ namespace Jimi
 
         void Landscape()
         {
-            GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),art["Backdrop"]??sky);
-            if(!DrawArt("Gate",-3.99f,0,5.28f,4.8f))
-            {
-                // Gate and hanging banners
-                for(int i=-1;i<=1;i+=2)
-                {
-                    float x=-1.45f+i*1.65f;
-                    Box(x,0,.22f,4.45f,0x49263b);
-                    Box(x,0,.28f,.95f,0x281f36);
-                    Box(x+.19f,1,.035f,3.3f,0xba5445);
-                    Box(x+.36f,2.35f,.36f,1.45f,0x912e36);
-                    Box(x+.51f,2.62f,.055f,.89f,0xffb56b);
-                }
-                Box(-3.56f,3.8f,4.45f,.14f,0x552538);
-                Box(-3.82f,4.35f,4.96f,.23f,0x913d3a);
-                Box(-3.95f,4.55f,5.2f,.18f,0x291e32);
-                Box(-1.54f,3.76f,.38f,.66f,0x2d2236);
-            }
             var points=player.Map.Terrain;
             float left=-player.HalfWidth;
             for(int i=0;i<=points.Count;i++)
@@ -117,19 +85,19 @@ namespace Jimi
                 for(int j=0;j<strips;j++)
                 {
                     float x=left+j*step,h=Mathf.Lerp(start,end,(j+.5f)/strips);
-                    Box(x,-6,step+.01f,h+6,0x17162a);
-                    Box(x,h-.25f,step+.01f,.25f,0x563241);
+                    Box(x,-6,step+.01f,h+6,scenery.Earth);
+                    Box(x,h-.25f,step+.01f,.25f,scenery.Soil);
                 }
-                if(right>left)Line(new Vector2(left,start),new Vector2(right,end),Ink(0xffb268),.065f);
+                if(right>left)Line(new Vector2(left,start),new Vector2(right,end),scenery.Rim,.065f);
                 left=right;
             }
             foreach(var deck in player.Map.Decks)
             {
                 float width=deck.z-deck.x;
                 if(DrawArt("Platform",deck.x,deck.y-.1875f,width,.1875f))continue;
-                Box(deck.x,deck.y-.18f,width,.18f,0x302337);
-                Box(deck.x,deck.y-.055f,width,.055f,0xf4bd79);
-                for(float j=deck.x;j<deck.z;j+=.5f)Box(j,deck.y-.18f,.025f,.125f,0x996150);
+                Box(deck.x,deck.y-.18f,width,.18f,scenery.Deck);
+                Box(deck.x,deck.y-.055f,width,.055f,scenery.Edge);
+                for(float j=deck.x;j<deck.z;j+=.5f)Box(j,deck.y-.18f,.025f,.125f,scenery.Joint);
             }
             float flash=1-Mathf.SmoothStep(0,1,(float)(Now-sword.HelmFlashMs)/105f);
             if(flash>0)Block(new Rect(0,0,Screen.width,Screen.height),Fade(White,flash));
