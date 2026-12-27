@@ -152,7 +152,7 @@ namespace Jimi
             player = new Runner();
             clock = new BattleClock();
             sword = new Katana(config.Seed,rules){Body=new Defense(config)};
-            shots.Clear();pattern=0;nextStrike=rules.AttackPeriodMs;
+            ClearShots();pattern=0;nextStrike=rules.AttackPeriodMs;
             ticks = 0;
             SetBounds();
             var map=player.Map=ReadMap();
@@ -183,7 +183,7 @@ namespace Jimi
                 case 9: paused = !paused; held=timeline.Flush(); break;
                 case 10: stepRequested = paused; break;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-                case 12: practice=!practice;shots.Clear();nextStrike=Now+rules.AttackPeriodMs;break;
+                case 12: practice=!practice;ClearShots();nextStrike=Now+rules.AttackPeriodMs;break;
                 case 11:
                     try
                     {

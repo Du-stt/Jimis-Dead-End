@@ -243,12 +243,20 @@ namespace Jimi
             foreach(var a in sword.Columns)DrawHelmBeam(a);
             foreach(var wave in sword.Waves)
             {
-                if(wave.Reflected){Arc(wave.Center,.15f,0,360,Color.white,.12f);continue;}
+                if(wave.Reflected){Arc(wave.Center,wave.Radius,0,360,Color.white,.12f);continue;}
                 float range=wave.Owner.Skill.WaveRange*.001f;
                 float life=Mathf.Clamp01((range-wave.Distance)/(.18f*range));
                 DrawWave(wave,life);
             }
-            foreach(var shot in shots)Arc(shot.Position,.15f,0,360,Ink(0xff6142),.13f);
+            foreach(var shot in shots)
+            {
+                if(Now<shot.SpawnMs)
+                {
+                    Arc(shot.Position,.3f,0,360,Ink(0xff6142),.04f);
+                    Line(shot.Position,shot.Position+shot.Velocity.normalized*1.2f,Ink(0xff6142),.04f);
+                }
+                else Arc(shot.Position,shot.Radius,0,360,Ink(0xff6142),shot.Radius*.86f);
+            }
             if(practice && nextStrike-Now<600 && pattern%3!=1)Arc(targets[0].Center,2.35f,0,360,Ink(0xff6142),.055f);
         }
     }

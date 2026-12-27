@@ -6,6 +6,7 @@ namespace Jimi
 {
     public struct Strike
     {
+        public Projectile Projectile;
         public int Damage, Strength, StunMs, ProtectionMs;
         public Vector2 Source;
         public bool Launch,IgnoreProtection,NoGuard,NoPreciseGuard,NoRoll,NoPrecision,Contact,Virtual;
@@ -88,6 +89,7 @@ namespace Jimi
                 if(h.Virtual || sword.Invulnerable(t) || (!h.NoRoll && (Rolling(t)||t<PerfectEnd)) ||
                     (t<ProtectionEnd && !h.IgnoreProtection))continue;
                 bool front=Vector2.Dot(Katana.Dir(aim),h.Source-origin)>=-1e-5f;
+                if(h.Projectile!=null)h.Projectile.Consumed=true;
                 if(perfect && front && !h.NoPreciseGuard && !h.Contact)continue;
                 if(Guarding && front && !h.NoGuard)
                 {

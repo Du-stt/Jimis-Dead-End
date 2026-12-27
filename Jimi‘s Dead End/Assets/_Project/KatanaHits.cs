@@ -37,7 +37,8 @@ namespace Jimi
             public Cast Owner;
             public Vector2 Center,Forward;
             public int Segment;
-            public float Distance, ReflectedSpeed;
+            public float Distance, ReflectedSpeed, Radius, Margin;
+            public int MotionValue, LifetimeMs;
             public float Height=>Owner.Skill.WaveHeight*(Owner.Stage?.Index==3?1.1f:1);
             public float Width=>Owner.Skill.WaveWidth*(Owner.Stage?.Index==3?1.1f:1);
             public bool Reflected;
@@ -155,9 +156,10 @@ namespace Jimi
             }
         }
 
-        public void Reflect(Vector2 position,Vector2 velocity)
+        public void Reflect(Vector2 position,Vector2 velocity,int? value=null,int lifetimeMs=3000,float radius=.15f,float? margin=null)
         {
-            Waves.Add(new Wave{Owner=Fork(cast),Center=position,Forward=-velocity.normalized,Reflected=true,ReflectedSpeed=velocity.magnitude});
+            Waves.Add(new Wave{Owner=Fork(cast),Center=position,Forward=-velocity.normalized,Reflected=true,ReflectedSpeed=velocity.magnitude,
+                MotionValue=value??cast.Rules.TestMotionValue,LifetimeMs=lifetimeMs,Radius=radius,Margin=margin??cast.Rules.CleanupMargin*.001f});
         }
         public void ResolveAll(double now,Vector2 origin,TrainingConfig c,TrainingTarget[] targets)
         {
@@ -198,21 +200,38 @@ namespace Jimi
             {
                 var w=Waves[i];var a=w.Owner;var m=a.Skill;
                 float speed=w.Reflected?w.ReflectedSpeed*a.Rules.ReflectSpeed*.001f:m.WaveSpeed*.001f;
-                float range=w.Reflected?speed*3:m.WaveRange*.001f;
+                float range=w.Reflected?speed*w.LifetimeMs*.001f:m.WaveRange*.001f;
                 float step=Math.Min(range-w.Distance,speed*Runner.Dt);
                 var travel=w.Forward*step;
+                float stop=w.Reflected?Projectile.GroundTime(Map,w.Center,travel,w.Radius):float.PositiveInfinity;
+                TrainingTarget first=null;
                 foreach(var target in targets)
                 {
-                    float y=w.Reflected?0:Mathf.Clamp(Vector2.Dot(target.Center-w.Center,Vector2.Perpendicular(w.Forward))*2000/w.Height,-1,1);
+                    if(w.Reflected)
+                    {
+                        if(target.Mode==TargetMode.Invincible)continue;
+                        float entry=Projectile.Entry(w.Center-target.Center,travel,Training.Radius+w.Radius);
+                        if(entry<stop){stop=entry;first=target;}
+                        continue;
+                    }
+                    float y=Mathf.Clamp(Vector2.Dot(target.Center-w.Center,Vector2.Perpendicular(w.Forward))*2000/w.Height,-1,1);
                     var point=w.Point(y);
-                    if(SegmentDistance(target.Center,point,point+travel)>Training.Radius+(w.Reflected?.15f:w.Width*.0005f))continue;
-                    Hit(a,now,c,target,w.Segment,w.Reflected?a.Rules.ReflectRatio*.001:a.Success?1.2:1,
-                        w.Reflected?a.Rules.TestMotionValue:a.Stage?.WaveValue??m.WaveValue,true,
+                    if(SegmentDistance(target.Center,point,point+travel)>Training.Radius+w.Width*.0005f)continue;
+                    Hit(a,now,c,target,w.Segment,a.Success?1.2:1,
+                        a.Stage?.WaveValue??m.WaveValue,true,
                         target.Center+Vector2.ClampMagnitude(point-target.Center,Training.Radius),
                         Mathf.Atan2(w.Forward.y,w.Forward.x)*Mathf.Rad2Deg);
                 }
+                if(w.Reflected && stop<=1)
+                {
+                    if(first!=null)Hit(a,now,c,first,0,a.Rules.ReflectRatio*.001,w.MotionValue,true,
+                        w.Center+travel*stop,Mathf.Atan2(w.Forward.y,w.Forward.x)*Mathf.Rad2Deg);
+                    Waves.RemoveAt(i);continue;
+                }
                 w.Distance+=step;w.Center+=travel;
-                if(Outside(w.Center) || w.Distance>=range || w.Center.y<=Map.Ground(w.Center.x))Waves.RemoveAt(i);
+                bool outside=w.Reflected && Bounds!=null?
+                    Mathf.Abs(w.Center.x)>Bounds.HalfWidth+w.Margin || w.Center.y>Bounds.Ceiling+w.Margin:Outside(w.Center);
+                if(outside || w.Distance>=range || w.Center.y<=Map.Ground(w.Center.x))Waves.RemoveAt(i);
             }
         }
     }

@@ -106,8 +106,13 @@ namespace Jimi
 
     public sealed partial class Training
     {
-        sealed class Shot { public Vector2 Position,Velocity;public double End; }
-        readonly List<Shot> shots=new();
+        readonly List<Projectile> shots=new();
+        bool scheduled;
+        void ClearShots()
+        {
+            shots.Clear();
+            scheduled=false;
+        }
         readonly List<Strike> incoming=new();
         bool practice,hints=true;
         double nextStrike;
@@ -117,11 +122,25 @@ namespace Jimi
             if(!practice)return;
             incoming.Clear();
             var center=targets[0].Center;
+            if(pattern%3==1 && !scheduled && Now>=nextStrike-300)
+            {
+                // Cycle through the four spawn references using the training dummy's centre as its anchor.
+                var kind=(ShotOrigin)(pattern/3%4);
+                var offset=kind switch
+                {
+                    ShotOrigin.Owner=>Vector2.up*.12f,
+                    ShotOrigin.Anchor=>Vector2.up*.4f,
+                    _=>new Vector2(Origin.x-(kind==ShotOrigin.ScreenEdge?cameraState.Center.x:0),-.25f)
+                };
+                var source=Projectile.Source(kind,center,center,offset,player,cameraState);
+                shots.Add(Projectile.Plan(targets[0].Id,source,Origin,rules,nextStrike-300,300));
+                scheduled=true;
+            }
             if(Now>=nextStrike)
             {
                 nextStrike=Now+rules.AttackPeriodMs;
-                if(pattern%3==1)shots.Add(new Shot{Position=center,Velocity=(Origin-center).normalized*rules.EnemySpeed*.001f,End=Now+3000});
-                else
+                scheduled=false;
+                if(pattern%3!=1)
                 {
                     bool actual=Vector2.Distance(center,Origin)<=2.35f;
                     if(actual || sword.Id==10 && Vector2.Distance(center,sword.StartPoint)<=2.35f)
@@ -129,21 +148,9 @@ namespace Jimi
                 }
                 pattern++;
             }
-            for(int i=shots.Count-1;i>=0;i--)
-            {
-                var shot=shots[i];
-                shot.Position+=shot.Velocity*Runner.Dt;
-                if(sword.Outside(shot.Position) || Now>=shot.End || shot.Position.y<player.Map.Ground(shot.Position.x)){shots.RemoveAt(i);continue;}
-                if(sword.Id==5 && sword.To>sword.From && sword.Contact(shot.Position-Origin,.15f))
-                {
-                    sword.Reflect(shot.Position,shot.Velocity);shots.RemoveAt(i);continue;
-                }
-                bool actual=Vector2.Distance(shot.Position,Origin)<.6f;
-                if(actual || sword.Id==10 && Vector2.Distance(shot.Position,sword.StartPoint)<.6f)
-                    incoming.Add(new Strike(rules.TestDamage,shot.Position-shot.Velocity){Virtual=!actual});
-                if(actual)shots.RemoveAt(i);
-            }
+            foreach(var shot in shots)shot.Advance(Now,sword,Origin,incoming);
             sword.Body.Receive(Now,Origin,aim,sword,incoming);
+            shots.RemoveAll(shot=>shot.Consumed);
         }
     }
 }

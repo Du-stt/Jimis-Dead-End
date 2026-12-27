@@ -253,6 +253,7 @@ namespace Jimi
             MotionChecks(c);
             AssistChecks(c);
             ThirdChecks(c);
+            ProjectileChecks(c);
             CombatChecks(c);
             Debug.Log("JIMI CHECKS PASSED");
         }
@@ -399,6 +400,81 @@ namespace Jimi
             Check(Mathf.Abs(wall.x-8.7f)<.001f && Mathf.Abs(wall.y-3.375f)<.001f,"wall slide");
             var ramp=Dash(new Vector2(-4.5f,.5f),-170);
             Check(ramp.x<-5 && Mathf.Abs(ramp.y-new ArenaMap().Ground(ramp.x))<.001f,"ramp tangent");
+        }
+
+        static void ProjectileChecks(TrainingConfig c)
+        {
+            var origin=Vector2.up*.5f;
+            var s=new Katana(7){Origin=origin,Bounds=new Runner(),Body=new Defense(c)};
+            var hits=new System.Collections.Generic.List<Strike>();
+            var rules=s.Rules;
+            Projectile Shot(float x)=>Projectile.Plan(1,origin+Vector2.right*x,origin,rules,0,0);
+            void Tick(Projectile shot,double now)
+            {
+                hits.Clear();
+                shot.Advance(now,s,origin,hits);
+                s.Body.Receive(now,origin,0,s,hits);
+            }
+            var slow=Shot(.4f);
+            s.Body.ProtectionEnd=100;
+            Tick(slow,99);Tick(slow,101);
+            Check(!slow.Consumed && s.Body.HP==c.MaxHP,"protection overlap");
+            slow.Position=origin+Vector2.right;
+            slow.Velocity=Vector2.left*120;
+            Tick(slow,120);
+            Check(slow.Consumed && s.Body.HP<c.MaxHP,"fast reentry");
+            var delayed=Projectile.Plan(1,origin+Vector2.right,origin,rules,0,300,100,200);
+            Tick(delayed,299);Tick(delayed,399);
+            Check(delayed.Position.x==1 && !delayed.Consumed,"pending move delay");
+            Tick(delayed,400);
+            Check(delayed.Position.x<1 && hits.Count==0,"independent movement");
+            var snapshot=delayed.Damage;
+            s.Rules=new Katana(8).Rules;
+            s.Rules.TestDamage++;
+            Check(delayed.Damage==snapshot && delayed.Damage!=s.Rules.TestDamage,"pending uses release damage");
+            var outside=Shot(s.Bounds.HalfWidth+rules.CleanupMargin*.001f+1);
+            Tick(outside,401);
+            Check(outside.Consumed,"forced cleanup");
+            var expired=Shot(1);
+            Tick(expired,3000);
+            Check(expired.Consumed && hits.Count==0,"life end");
+            foreach(int mode in new[]{0,1,2,3})
+            {
+                s=new Katana(7){Origin=origin,Bounds=new Runner(),Body=new Defense(c)};
+                if(mode==3)s.Body.Dodge(0,1);
+                else s.Body.Block(0,true);
+                if(mode==2)s.Body.Stamina=1;
+                var shot=Shot(.5f);
+                Tick(shot,mode==0 || mode==3?50:200);
+                Check(mode==3?!shot.Consumed && s.Body.PerfectEnd>0:shot.Consumed &&
+                    s.Body.Result==(mode==0?"Perfect guard":mode==1?"Blocked":"Guard break"),"projectile defense "+mode);
+            }
+            var map=new ArenaMap();
+            Check(Projectile.GroundTime(map,new Vector2(-3,1),Vector2.left*4,.1f)<1,"ramp intercept");
+            Check(Projectile.GroundTime(map,new Vector2(5,5),Vector2.down*4,.1f)>1,"platform pass");
+            var camera=new ArenaCamera{Pixels=new Vector2(800,600),Unit=50,Center=Vector2.one};
+            Check(Projectile.Source(ShotOrigin.ScreenEdge,origin,origin,Vector2.zero,s.Bounds,camera)==new Vector2(1,7),"screen edge");
+            Check(Projectile.Source(ShotOrigin.ArenaEdge,origin,origin,Vector2.zero,s.Bounds,camera).y==s.Bounds.Ceiling,"arena edge");
+            s=new Katana(7){Origin=origin,Bounds=new Runner(),Spirit=100};
+            s.Tick(0,c,Keys.Primary,Keys.Primary,0);
+            s.Tick(600,c,Keys.Primary,Keys.Primary,0);
+            s.Tick(s.OpenMs,c,Keys.Primary,Keys.Primary,0);
+            Check(s.Id==5,"reflect setup");
+            s.From=.5f;s.To=.501f;
+            var fast=Shot(4);fast.Velocity=Vector2.left*360;
+            Tick(fast,1500);
+            Check(fast.Consumed && s.Waves.Count==1 && s.Waves[0].Center.x>2 && hits.Count==0,"blade first");
+            float spirit=s.Spirit;
+            var far=new TrainingTarget(1,6);
+            var near=new TrainingTarget(2,4);
+            s.ResolveAll(1500,origin,c,new[]{far,near});
+            Check(near.Hits==1 && far.Hits==0 && s.Waves.Count==0 && s.Spirit==spirit,"reflection first target no gain");
+            var tie=Shot(.3f);
+            Tick(tie,1501);
+            Check(tie.Consumed && s.Waves.Count==1 && hits.Count==0,"blade tie");
+            var back=Shot(-2);back.Velocity=Vector2.right*240;
+            Tick(back,1502);
+            Check(back.Consumed && hits.Count==1 && s.Waves.Count==1,"body first");
         }
 
         static void ThirdChecks(TrainingConfig c)
