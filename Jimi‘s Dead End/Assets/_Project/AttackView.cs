@@ -18,6 +18,21 @@ namespace Jimi
 
             var move=sword.Attack;
             Slash=move.PhysicalType=="Slash";
+            if(sword.Id==13)
+            {
+                Slash=true;
+                float rise=Progress(timeMs,sword.StartMs,sword.HelmPeakMs);
+                float fall=Progress(timeMs,sword.HelmPeakMs,sword.ActiveMs);
+                float cut=Mathf.SmoothStep(0,1,fall*2.25f);
+                float rest=Mathf.SmoothStep(0,1,Progress(timeMs,sword.RecoveryMs,sword.OpenMs));
+                float swing=Mathf.Lerp(-38,112,Mathf.SmoothStep(0,1,rise*1.32f))*(1-cut);
+                Angle=sword.Angle==180?180-swing:swing;
+                Pull=Mathf.Sin(rise*Mathf.PI*.5f)*(1-cut);
+                Drive=cut*(1-rest);
+                Reach=Mathf.Lerp(1.32f,move.Length*.001f,Mathf.Max(Pull,Drive));
+                Trail=cut*(1-Mathf.SmoothStep(0,1,rest*2.8f));
+                return;
+            }
             float wind=Progress(timeMs,sword.StartMs,sword.ActiveMs);
             float strike=Progress(timeMs,sword.ActiveMs,sword.RecoveryMs);
             float recovery=Progress(timeMs,sword.RecoveryMs,sword.OpenMs);
@@ -104,6 +119,11 @@ namespace Jimi
         {
             float end=sword.Blade(sword.To);
             float start=sword.Blade(Mathf.Max(0,sword.To-.82f*Mathf.Sqrt(strength)));
+            DrawCrescent(origin,length*1.08f,start,end,strength);
+        }
+
+        void DrawCrescent(Vector2 origin,float length,float start,float end,float strength)
+        {
             float span=Mathf.Abs(end-start);
             if(span<.1f)return;
             int count=Mathf.CeilToInt(span/4f);
@@ -121,12 +141,41 @@ namespace Jimi
                     if(thickness*Unit<.35f)return;
                     Line(origin+a*radius,origin+b*radius,Fade(color,alpha),thickness);
                 }
-                Band(1-.20f*width,length*.39f*width,Outline,.72f*light);
-                Band(1-.082f*width,length*.15f*width,Silver,.94f*light);
-                Band(1-.024f*edge,length*.048f*edge,White,light);
+                Band(1-.225f*width,length*.44f*width,Outline,.72f*light);
+                Band(1-.102f*width,length*.195f*width,Silver,.94f*light);
+                Band(1-.03f*edge,length*.06f*edge,White,light);
                 Band(1-.33f*width,.035f*edge,White,light*width);
                 a=b;
             }
+        }
+
+        void DrawHelmTrail(Vector2 origin,Vector2 tip,float face,AttackPose pose)
+        {
+            float life=pose.Trail;
+            if(life<=0)return;
+            float raised=face>0?112:68;
+            float sweep=Mathf.Lerp(raised,pose.Angle,1-life);
+            DrawCrescent(origin,pose.Reach*1.08f,sweep,pose.Angle,life);
+            float drop=Mathf.Min(2.4f,Mathf.Max(0,sword.HelmPeakY-view.y));
+            float width=pose.Reach*life;
+            // A tapering curtain behind the horizontal blade, anchored at its tip.
+            for(int i=0;i<12;i++)
+            {
+                float u=i/12f;
+                var from=tip+Vector2.up*(drop*u);
+                var to=tip+Vector2.up*(drop*(i+1)/12f);
+                float fade=(1-u)*life;
+                var inward=Vector2.left*(face*width*(1-u));
+                Line(from+inward*.43f,to+inward*.43f,Fade(Outline,.42f*fade),width*.86f*(1-u));
+                Line(from+inward*.16f,to+inward*.16f,Fade(Silver,.7f*fade),width*.32f*(1-u));
+                Line(from,to,Fade(White,fade),.085f*fade);
+            }
+            for(int i=1;i<=3;i++)
+            {
+                var at=tip-Vector2.right*(face*width*i*.22f);
+                Line(at,at+Vector2.up*(drop*(1-i*.21f)),Fade(White,.75f*life),.032f*life);
+            }
+            Line(origin,tip,Fade(White,life),.13f*life);
         }
 
         void DrawPose(Vector2 origin,float face,AttackPose pose)
@@ -151,6 +200,12 @@ namespace Jimi
             float length=(sword.Attack?.Length??1550)*.001f;
             Vector2 grip=origin+forward*(pose.Drive*.29f-pose.Pull*.42f)+Vector2.up*(pose.Slash?.16f:-.08f)*pose.Pull;
             Vector2 tip=origin+d*pose.Reach-forward*.42f*pose.Pull;
+            if(sword.Id==13 && !sword.Free)
+            {
+                grip=origin+Vector2.right*face*(.26f*pose.Drive-.08f*pose.Pull)+Vector2.up*(.36f*pose.Pull);
+                tip=grip+d*(pose.Reach-.26f*pose.Drive);
+                DrawHelmTrail(origin,tip,face,pose);
+            }
             if(pose.Trail>0 && pose.Slash && sword.Id is not (9 or 13 or 15)) DrawSlash(origin,length,pose.Trail);
             Line(shoulder,grip,Ink(0x263552),.14f);
             Vector2 guard=grip+d*.26f;

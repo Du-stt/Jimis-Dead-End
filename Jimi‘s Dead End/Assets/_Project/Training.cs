@@ -181,7 +181,7 @@ namespace Jimi
                 double behindMs=(count-1-i)*BattleClock.StepMs+clock.RemainderMs;
                 Simulate(paused ? frameMs : frameMs-behindMs/speed);
             }
-            view = paused || shapes ? player.Foot : Vector2.Lerp(previous,player.Foot,(float)(clock.RemainderMs/BattleClock.StepMs));
+            view = paused || shapes || sword.Id==13 ? player.Foot : Vector2.Lerp(previous,player.Foot,(float)(clock.RemainderMs/BattleClock.StepMs));
         }
 
         void Simulate(double cutoffMs)

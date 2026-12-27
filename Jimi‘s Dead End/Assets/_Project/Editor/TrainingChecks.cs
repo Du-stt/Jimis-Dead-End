@@ -296,13 +296,15 @@ namespace Jimi
         {
             const Keys l=Keys.Primary,r=Keys.Secondary,k=Keys.Special,shift=Keys.Dodge|Keys.SheathB,hold=k|Keys.SheathA;
             var s=new Katana(1);
-            var point=new Vector2(0,.55f);
+            var point=new Vector2(0,.5f);
+            var jumper=new Runner();
             var target=new TrainingTarget(1,.8f);
             var targets=new[]{target};
             void Step(double t,Keys down=0,Keys held=0)
             {
                 s.Origin=point;s.Cursor=target.Center;
                 s.Tick(t,c,down,held|down,0);
+                if(s.Id==13)s.MovePlayer(jumper,c,t,down,held|down);
                 s.ResolveAll(t,point,c,targets);
             }
             void Begin()
@@ -329,8 +331,25 @@ namespace Jimi
             Begin();Step(600,r);Step(651);Step(s.OpenMs,l);Check(s.Id==3,"rise");
             Sheathe();Step(700,k,l);Step(751,0,k|l);Step(755,r,k|l);
             Check(s.Id==13 && s.Marks.Count==1,"held left then mark then release");
-            Step(1176);for(int i=1;i<5;i++)Step(1176+i*80);
+            Step(s.HelmPeakMs);
+            Check(!jumper.Grounded && jumper.Foot.y>2 && s.Columns.Count==0 && s.Level==3,"helm rise without consuming marks");
+            Check(new AttackPose(s,s.HelmPeakMs,0).Angle>90,"helm raised blade");
+            Step(1120);
+            Check(jumper.Foot.y>0 && jumper.Foot.y<s.HelmPeakY && Mathf.Abs(new AttackPose(s,1120,0).Angle)<.01f &&
+                s.Hits==0 && s.Marks.Count==1,"helm horizontal descent");
+            Step(1176);
+            Check(jumper.Grounded && jumper.Foot.y==0 && s.Columns.Count==1 && s.Hits==1,"helm landing gates column");
+            for(int i=1;i<5;i++)Step(1176+i*80);
             Check(s.Level==2 && s.Hits==5,"one mark from three levels");
+            Sheathe();Step(700,l,hold);Step(751,0,hold);Step(755,r,k|l);Step(950);
+            s.Interrupt(960);Step(1200);
+            Check(s.Level==3 && s.Marks.Count==0 && s.Hits==0,"helm interrupted before landing");
+            point=new Vector2(5,3.5f);
+            Sheathe();Step(700,l,hold);Step(751,0,hold);Step(755,r,k|l);Step(1176);
+            Check(!jumper.Grounded && s.Hits==0 && s.ActiveMs>1176,"air helm waits for floor");
+            Step(s.ActiveMs+1);
+            Check(jumper.Grounded && jumper.Floor==1 && jumper.Foot.y==2 && s.Hits==1,"helm lands on deck");
+            point=new Vector2(0,.5f);
             Sheathe();Step(700,Keys.Guard);Check(s.Id==15 && !s.Body.Guarding,"instant iai");
             s.Resolve(700,new Vector2(1,.55f),Training.Radius,c,target);s.Counter(710);Step(900);Step(1401);Check(s.Hits==1,"delayed iai");
             Sheathe();Step(700,l);Step(751);Step(850);

@@ -10,11 +10,56 @@ namespace Jimi
             float u=1-Mathf.Clamp01((float)(time/250));
             return u*u;
         }
+        public double HelmPeakMs {get;private set;}
+        public float HelmPeakY {get;private set;}
+        float landingY;
+        int landingFloor;
+        bool helmLanded;
+
+        void PlanHelm()
+        {
+            helmLanded=false;
+            float foot=Origin.y-.5f;
+            landingFloor=0;
+            landingY=Runner.Ground(Origin.x);
+            // Return to the takeoff platform or the nearest supporting surface below.
+            if(Runner.OnDeck(Origin.x))
+                for(int i=2;i>=1;i--)
+                    if(Runner.Height(i)<=foot+.0001f)
+                    {
+                        landingFloor=i;landingY=Runner.Height(i);break;
+                    }
+            float height=cast.Skill.Travel*.001f;
+            HelmPeakY=foot+height;
+            double duration=ActiveMs-StartMs;
+            HelmPeakMs=StartMs+duration*.45;
+            // Keep the downward acceleration when the move starts above the floor.
+            float fallScale=height>0?Mathf.Sqrt(1+Mathf.Max(0,foot-landingY)/height):1;
+            ActiveMs=HelmPeakMs+duration*.55*fallScale;
+        }
+
+        void MoveHelm(Runner p,double t)
+        {
+            p.Velocity=Vector2.zero;
+            if(t>=ActiveMs)
+            {
+                p.Foot.y=landingY;p.Floor=landingFloor;p.Grounded=true;p.Used=0;
+                helmLanded=true;
+                return;
+            }
+            bool rising=t<HelmPeakMs;
+            double duration=rising?HelmPeakMs-StartMs:ActiveMs-HelmPeakMs;
+            float u=(float)((t-HelmPeakMs)/duration);
+            p.Foot.y=Mathf.Lerp(HelmPeakY,rising?StartPoint.y-.5f:landingY,u*u);
+            p.Grounded=false;p.Floor=0;
+        }
+
         public void MovePlayer(Runner p,TrainingConfig c,double t,Keys pressed,Keys held)
         {
+            if(Id==13 && !helmLanded){MoveHelm(p,t);return;}
             bool roll=Body.Rolling(t),retreat=Id==10 && t<ActiveMs;
             bool dash=To>From && Id is 2 or 8 or 14 or 15;
-            bool freeze=roll || retreat || Id==11 && t<RecoveryMs || Id==13 && t<ActiveMs ||
+            bool freeze=roll || retreat || Id==11 && t<RecoveryMs ||
                 To>From && Id is 8 or 9 or 15;
             bool control=!Body.Locked(t) && (Free || Id==5);
             bool drop=(pressed&Keys.Drop)!=0;

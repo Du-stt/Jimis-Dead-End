@@ -15,7 +15,7 @@
 {"Id":100110,"WeaponId":1001,"PhysicalType":"Slash","StartupMs":250,"ActiveMs":130,"RecoveryMs":240,"ReturnDelayMs":600,"MoveRatio":500,"MotionValue":650,"Gain":0,"Cost":1,"Length":1850,"Arc":120,"Radius":115,"Travel":1800,"Armor":0,"WaveValue":1100,"WaveRange":7000,"WaveSpeed":22000,"WaveHeight":2200,"WaveWidth":350},
 {"Id":100111,"WeaponId":1001,"PhysicalType":"Slash","StartupMs":350,"ActiveMs":3000,"RecoveryMs":200,"ReturnDelayMs":600,"MoveRatio":500,"MotionValue":0,"Gain":0,"Cost":0,"Length":1850,"Arc":0,"Radius":115,"Travel":0,"Armor":0},
 {"Id":100112,"WeaponId":1001,"PhysicalType":"Slash","StartupMs":0,"ActiveMs":0,"RecoveryMs":0,"ReturnDelayMs":600,"MoveRatio":500,"MotionValue":0,"Gain":0,"Cost":0,"Length":1850,"Arc":0,"Radius":115,"Travel":0,"Armor":0},
-{"Id":100113,"WeaponId":1001,"PhysicalType":"Slash","StartupMs":420,"ActiveMs":0,"RecoveryMs":320,"ReturnDelayMs":600,"MoveRatio":500,"MotionValue":700,"Gain":0,"Cost":0,"Length":1850,"Arc":0,"Radius":115,"Travel":0,"Armor":1},
+{"Id":100113,"WeaponId":1001,"PhysicalType":"Slash","StartupMs":420,"ActiveMs":0,"RecoveryMs":320,"ReturnDelayMs":600,"MoveRatio":500,"MotionValue":700,"Gain":0,"Cost":0,"Length":1850,"Arc":0,"Radius":115,"Travel":2450,"Armor":1},
 {"Id":100114,"WeaponId":1001,"PhysicalType":"Slash","StartupMs":60,"ActiveMs":150,"RecoveryMs":200,"ReturnDelayMs":600,"MoveRatio":500,"MotionValue":700,"Gain":8,"Cost":0,"Length":1850,"Arc":140,"Radius":115,"Travel":750,"Armor":1},
 {"Id":100115,"WeaponId":1001,"PhysicalType":"Slash","StartupMs":0,"ActiveMs":200,"RecoveryMs":500,"ReturnDelayMs":600,"MoveRatio":500,"MotionValue":1800,"Gain":0,"Cost":0,"Length":1850,"Arc":0,"Radius":115,"Travel":4500,"Armor":0}
 ]}

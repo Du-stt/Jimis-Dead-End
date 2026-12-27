@@ -115,10 +115,12 @@ namespace Jimi
             Attack=id<=2?c.Find(100100+id):m;
             Snapshot=c;
             Angle=id is 14 or 15?ClampAim(Aim):Aim;
+            if(id==13)Angle=Dir(Aim).x<0?180:0;
             cast=new Cast(random.Next(),c,Rules,Attack,Level,Origin,Angle);
             StartMs=t;
             double scale=1000d/c.AttackSpeed;
             ActiveMs=t+(id==10?250:Attack.StartupMs*scale);
+            if(id==13)PlanHelm();
             RecoveryMs=ActiveMs+(id==11?3000:id==15?200:Attack.ActiveMs*scale);
             if(id==9)
             {

@@ -68,6 +68,53 @@ namespace Jimi
             }
             style.fontSize=17;style.normal.textColor=Ink(0xffefcf);
         }
+        void DrawHelmBeam(Katana.Cast a)
+        {
+            float u=Mathf.Clamp01((float)(Now-a.ColumnStartMs)/((a.Count-1)*80));
+            float height=a.Rules.ColumnHeight*.001f;
+            float width=a.Rules.ColumnWidth*.001f;
+            float progress=Mathf.SmoothStep(0,1,.08f+u*1.34f);
+            float life=1-Mathf.SmoothStep(0,1,(u-.58f)/.42f);
+            var top=a.Origin+Vector2.up*(height*.5f);
+            var head=top-Vector2.up*(height*progress);
+            var tail=Vector2.Lerp(top,head,1-life);
+            // One downward slash per mark. Damage ticks do not restart the beam.
+            Line(tail,head,Fade(Outline,.58f*life),width*.67f*life);
+            Line(tail,head,Fade(Silver,.72f*life),width*.42f*life);
+            Line(tail,head,Fade(White,life),width*.19f*life);
+            for(int side=-1;side<=1;side+=2)
+            {
+                var offset=Vector2.right*(side*width);
+                Line(tail+offset*.19f,head+offset*.19f,Fade(White,.9f*life),.045f*life);
+                var streak=offset*.39f;
+                Line(Vector2.Lerp(tail,head,side>0?.22f:.44f)+streak,head+streak,
+                    Fade(Silver,life),.04f*life);
+                Line(head+offset*.5f,head-Vector2.up*(width*.23f),Fade(White,life),.09f*life);
+            }
+            float flash=1-Mathf.Clamp01(Mathf.Abs(progress-.5f)*3);
+            var ray=Vector2.right*(width*flash);
+            if(flash>0)Line(a.Origin-ray,a.Origin+ray,Fade(White,flash),.105f*flash);
+        }
+
+        void DrawWave(Katana.Wave wave,float life)
+        {
+            float size=wave.Owner.Success?1.38f:1.25f;
+            float alpha=Mathf.Sqrt(life);
+            Vector2 Point(float u)=>wave.Center+(wave.Point(u)-wave.Center)*size;
+            Vector2 a=Point(-1);
+            for(int i=-10;i<10;i++)
+            {
+                var b=Point((i+1)/10f);
+                float u=(i+.5f)/10f;
+                float thickness=(wave.Owner.Success?.34f:.245f)*(1-u*u)*life;
+                var back=wave.Forward*thickness;
+                Line(a-back*.38f,b-back*.38f,Fade(Outline,.75f*alpha),thickness*1.3f);
+                Line(a-back*.25f,b-back*.25f,Fade(Silver,alpha),thickness);
+                Line(a+back*.12f,b+back*.12f,Fade(White,alpha),thickness*.4f);
+                a=b;
+            }
+        }
+
         void CombatEffects(Vector2 p)
         {
             var b=sword.Body;
@@ -93,25 +140,13 @@ namespace Jimi
                 Arc(mark,.24f,0,360,Color.white);
                 Line(mark-Vector2.up*.4f,mark+Vector2.up*.4f,Color.white);
             }
-            foreach(var a in sword.Columns)
-            {
-                var d=Vector2.up*a.Rules.ColumnHeight*.0005f;
-                var offset=Vector2.right*a.Rules.ColumnWidth*.0005f;
-                Line(a.Origin-d-offset,a.Origin+d+offset,Color.white,.08f);
-                Line(a.Origin-d+offset,a.Origin+d-offset,Color.gray,.06f);
-            }
+            foreach(var a in sword.Columns)DrawHelmBeam(a);
             foreach(var wave in sword.Waves)
             {
                 if(wave.Reflected){Arc(wave.Center,.15f,0,360,Color.white,.12f);continue;}
                 float range=wave.Owner.Skill.WaveRange*.001f;
                 float life=Mathf.Clamp01((range-wave.Distance)/(.18f*range));
-                var color=Fade(wave.Owner.Success?White:0xceced5,Mathf.Sqrt(life));
-                for(int i=-8;i<8;i++)
-                {
-                    float edge=1-Mathf.Abs(i+.5f)/8;
-                    float width=AttackPose.TrailWidth(.18f+.82f*edge,life);
-                    Line(wave.Point(i/8f),wave.Point((i+1)/8f),color,(wave.Owner.Success?.14f:.085f)*width);
-                }
+                DrawWave(wave,life);
             }
             foreach(var shot in shots)Arc(shot.Position,.15f,0,360,Ink(0xff6142),.13f);
             if(practice && nextStrike-Now<600 && pattern%3!=1)Arc(targets[0].Center,2.35f,0,360,Ink(0xff6142),.055f);
