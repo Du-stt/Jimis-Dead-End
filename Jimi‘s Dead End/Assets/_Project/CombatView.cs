@@ -79,7 +79,7 @@ namespace Jimi
                 {
                     int id=entry.Key;
                     y+=24;
-                    int color=!sword.Enough(id,config)?0xff7f77:b.Locked(Now) || Now<sword.Ready(id)?0x9994a3:
+                    int color=!sword.Enough(id,config)?0xff7f77:b.Locked(Now) || !sword.CanLink(id,Now)?0x9994a3:
                         sword.Success && (id==8 || sword.Id==15)?0xffbe57:0xffffff;
                     string label=id==assist?entry.Value+"  |  "+Binding(Keys.Assist):entry.Value;
                     Text(w-398,y+10,label,color);
@@ -205,7 +205,7 @@ namespace Jimi
             {
                 var b=Point((i+1)/10f);
                 float u=(i+.5f)/10f;
-                float thickness=(wave.Owner.Success?.34f:.245f)*(1-u*u)*life;
+                float thickness=(wave.Owner.Success?.34f:.245f)*wave.Width/300f*(1-u*u)*life;
                 var back=wave.Forward*thickness;
                 Line(a-back*.38f,b-back*.38f,Fade(Outline,.75f*alpha),thickness*1.3f);
                 Line(a-back*.25f,b-back*.25f,Fade(Silver,alpha),thickness);

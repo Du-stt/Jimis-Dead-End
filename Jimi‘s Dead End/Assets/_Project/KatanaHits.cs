@@ -23,6 +23,7 @@ namespace Jimi
             public float Aim;
             public bool Success,Reward,Enhanced;
             public SpiritStage Stage;
+            public float CutProgress;
             public int Count,Sent;
             public double DueMs,ColumnStartMs;
             public Cast(int seed,TrainingConfig config,CombatRules rules,Move attack,int level,Vector2 origin,float aim)
@@ -36,13 +37,20 @@ namespace Jimi
             public Cast Owner;
             public Vector2 Center,Forward;
             public int Segment;
-            public float Distance;
+            public float Distance, ReflectedSpeed;
+            public float Height=>Owner.Skill.WaveHeight*(Owner.Stage?.Index==3?1.1f:1);
+            public float Width=>Owner.Skill.WaveWidth*(Owner.Stage?.Index==3?1.1f:1);
             public bool Reflected;
             public Vector2 Point(float y)
             {
-                var m=Owner.Skill;
-                return Center+Vector2.Perpendicular(Forward)*(y*m.WaveHeight*.0005f)-Forward*(y*y*m.WaveHeight*.00025f);
+                return Center+Vector2.Perpendicular(Forward)*(y*Height*.0005f)-Forward*(y*y*Height*.00025f);
             }
+        }
+        public Runner Bounds;
+        public bool Outside(Vector2 p)
+        {
+            float margin=Rules.CleanupMargin*.001f;
+            return Bounds!=null && (Mathf.Abs(p.x)>Bounds.HalfWidth+margin || p.y>Bounds.Ceiling+margin);
         }
         Cast cast;
         readonly List<Cast> delayed=new();
@@ -71,16 +79,16 @@ namespace Jimi
                 if(!wave && !a.Reward)
                 {
                     a.Reward=true;
-                    Spirit=Math.Min(100,Spirit+(a.Stage?.Gain??a.Move.Gain)*a.Rules.GainRatio/1000f);
+                    Spirit=Math.Min(Rules.MaxSpirit,Spirit+(a.Stage?.Gain??a.Move.Gain)*a.Rules.GainRatio/1000f);
                 }
             }
             else if(gain && id!=9 && !(id==5 && wave))
-                Spirit=Math.Min(100,Spirit+a.Move.Gain*a.Rules.GainRatio/1000f);
+                Spirit=Math.Min(Rules.MaxSpirit,Spirit+a.Move.Gain*a.Rules.GainRatio/1000f);
             if(id==8)Upgrade(a,t);
             if(id==10 && wave && a.Success && !a.Reward)
             {
                 a.Reward=true;
-                Spirit=Math.Min(100,Spirit+a.Rules.ForesightRecoverRatio*.1f);
+                Spirit=Math.Min(Rules.MaxSpirit,Spirit+a.Rules.ForesightRecoverRatio*.001f*Rules.MaxSpirit);
                 if(a==cast && waiting){waiting=false;BufferUntilMs=Math.Max(RecoveryMs,t)+BattleClock.StepMs;}
             }
             if(id==14 && !a.Reward)
@@ -147,7 +155,7 @@ namespace Jimi
 
         public void Reflect(Vector2 position,Vector2 velocity)
         {
-            Waves.Add(new Wave{Owner=Fork(cast),Center=position,Forward=-velocity.normalized,Reflected=true});
+            Waves.Add(new Wave{Owner=Fork(cast),Center=position,Forward=-velocity.normalized,Reflected=true,ReflectedSpeed=velocity.magnitude});
         }
         public void ResolveAll(double now,Vector2 origin,TrainingConfig c,TrainingTarget[] targets)
         {
@@ -187,22 +195,22 @@ namespace Jimi
             for(int i=Waves.Count-1;i>=0;i--)
             {
                 var w=Waves[i];var a=w.Owner;var m=a.Skill;
-                float speed=w.Reflected?6*a.Rules.ReflectSpeed*.001f:m.WaveSpeed*.001f;
+                float speed=w.Reflected?w.ReflectedSpeed*a.Rules.ReflectSpeed*.001f:m.WaveSpeed*.001f;
                 float range=w.Reflected?speed*3:m.WaveRange*.001f;
                 float step=Math.Min(range-w.Distance,speed*Runner.Dt);
                 var travel=w.Forward*step;
                 foreach(var target in targets)
                 {
-                    float y=w.Reflected?0:Mathf.Clamp(Vector2.Dot(target.Center-w.Center,Vector2.Perpendicular(w.Forward))*2000/m.WaveHeight,-1,1);
+                    float y=w.Reflected?0:Mathf.Clamp(Vector2.Dot(target.Center-w.Center,Vector2.Perpendicular(w.Forward))*2000/w.Height,-1,1);
                     var point=w.Point(y);
-                    if(SegmentDistance(target.Center,point,point+travel)>Training.Radius+(w.Reflected?.15f:m.WaveWidth*.0005f))continue;
+                    if(SegmentDistance(target.Center,point,point+travel)>Training.Radius+(w.Reflected?.15f:w.Width*.0005f))continue;
                     Hit(a,now,c,target,w.Segment,w.Reflected?a.Rules.ReflectRatio*.001:a.Success?1.2:1,
                         w.Reflected?a.Rules.TestMotionValue:a.Stage?.WaveValue??m.WaveValue,true,
                         target.Center+Vector2.ClampMagnitude(point-target.Center,Training.Radius),
                         Mathf.Atan2(w.Forward.y,w.Forward.x)*Mathf.Rad2Deg);
                 }
                 w.Distance+=step;w.Center+=travel;
-                if(w.Distance>=range || w.Center.y<=Runner.Ground(w.Center.x))Waves.RemoveAt(i);
+                if(Outside(w.Center) || w.Distance>=range || w.Center.y<=Runner.Ground(w.Center.x))Waves.RemoveAt(i);
             }
         }
     }

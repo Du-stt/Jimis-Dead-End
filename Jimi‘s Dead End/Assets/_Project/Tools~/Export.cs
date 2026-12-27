@@ -120,7 +120,10 @@ class Export
         Combat.Skills=Moves.OrderBy(m=>m.Id).ToArray();
         var serializer=new JavaScriptSerializer();
         string combatJson=serializer.Serialize(Combat);
-        try{CombatRules.Load(combatJson);}catch(Exception e){Error("A1",e.Message);}
+        try{CombatRules.Load(combatJson);}catch(Exception e){
+            Sheet=e.Message.StartsWith("SpiritStage")?"SpiritStage":"Combat";
+            Error("A1",e.Message);
+        }
         // Keep the existing two-action training payload compatible with older builds.
         Config.Actions=serializer.Deserialize<Move[]>(serializer.Serialize(Combat.Skills.Where(m=>m.Id==100101 || m.Id==100102).ToArray()));
         try{Config.Validate();}catch(Exception e){Error("A1",e.Message);}

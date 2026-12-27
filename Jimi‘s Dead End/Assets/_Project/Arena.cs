@@ -2,6 +2,31 @@ using UnityEngine;
 
 namespace Jimi
 {
+    public struct ArenaCamera
+    {
+        public Vector2 Center, Pixels;
+        public float Unit;
+        public Vector2 ScreenPoint(Vector2 p)=>Pixels*.5f+Vector2.Scale(p-Center,new Vector2(Unit,-Unit));
+        public Vector2 WorldPoint(Vector2 p)=>Center+Vector2.Scale(p-Pixels*.5f,new Vector2(1,-1))/Unit;
+        static float Bound(float value,float halfView,float min,float max)
+            =>2*halfView>=max-min?(min+max)*.5f:Mathf.Clamp(value,min+halfView,max-halfView);
+
+        public void Follow(Runner player,CombatRules rules,Vector2 pixels,Vector2 mouse,int zoom,float dt)
+        {
+            Pixels=pixels;
+            Unit=Mathf.Min(pixels.x/18,pixels.y/10.2f)*1000/zoom;
+            var half=pixels/(2*Unit);
+            var offset=Vector2.Max(-pixels*.5f,Vector2.Min(pixels*.5f,mouse-pixels*.5f));
+            var target=player.Foot+Vector2.up*.5f+offset*(rules.CameraOffset*.002f/Unit);
+            float dead=rules.CameraDeadZone*.001f;
+            target.y-=Mathf.Clamp(target.y-Center.y,-dead,dead);
+            float rate=Mathf.Abs(target.x-Center.x)>half.x*.35f?16:7;
+            Center=Vector2.Lerp(Center,target,1-Mathf.Exp(-rate*dt));
+            Center.x=Bound(Center.x,half.x,-player.HalfWidth,player.HalfWidth);
+            Center.y=Bound(Center.y,half.y,0,player.Ceiling);
+        }
+    }
+
     public sealed class BattleClock
     {
         public const double StepMs = 1000d / 60;
@@ -20,6 +45,13 @@ namespace Jimi
     public sealed class Runner
     {
         public const float Dt = 1f / 60;
+        public float HalfWidth=9, Ceiling=15.3f;
+        public float Limit=>HalfWidth-.3f;
+        public void Constrain()
+        {
+            Foot.x=Mathf.Clamp(Foot.x,-Limit,Limit);
+            if(Foot.y>Ceiling-1){Foot.y=Ceiling-1;Velocity.y=Mathf.Min(Velocity.y,0);}
+        }
         public Vector2 Foot, Velocity;
         public bool Grounded = true;
         public int Floor, Used;
@@ -65,7 +97,7 @@ namespace Jimi
                 Floor = 0;
                 jumpUntil = -1;
             }
-            Foot.x = Mathf.Clamp(Foot.x + Velocity.x * Dt, -8.7f, 8.7f);
+            Foot.x = Mathf.Clamp(Foot.x + Velocity.x * Dt, -Limit, Limit);
             if (Grounded && Floor == 0) { Foot.y = Ground(Foot.x); return; }
             if (Grounded && OnDeck(Foot.x)) return;
             if (Grounded)
@@ -80,6 +112,7 @@ namespace Jimi
             float g = vy > 0 ? gravity : 2000f * c.JumpHeight / c.FallMs / c.FallMs;
             Velocity.y = Mathf.Max(vy - g * Dt, -c.MaxFallSpeed * .001f);
             Foot.y += (vy + Velocity.y) * .5f * Dt;
+            Constrain();
             if (OnDeck(Foot.x))
                 for (int i = 2; i > 0; i--)
                     if (previous > Height(i) && Foot.y <= Height(i)) { Floor = i; break; }

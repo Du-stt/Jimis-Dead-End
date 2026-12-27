@@ -86,8 +86,8 @@ namespace Jimi
             if(Body.HP<=0){ClearIntent();return;}
             Body.Advance(now);
             while(Level>reservedLevels && now>=LevelEndMs) SetLevel(Level-1,LevelEndMs);
-            while(regenMs>0 && regenMs<=now && regenMs<=BuffEndMs){Spirit=Math.Min(100,Spirit+2);regenMs+=500;}
-            if(Infinite)Spirit=100;
+            while(regenMs>0 && regenMs<=now && regenMs<=BuffEndMs){Spirit=Math.Min(Rules.MaxSpirit,Spirit+2);regenMs+=500;}
+            if(Infinite)Spirit=Rules.MaxSpirit;
             Recognize(pressed,held,now,c,realMs??now);
             if(Attack!=null && now>=EndMs && !(Id==13 && Marks.Count>0))
             {
@@ -137,8 +137,10 @@ namespace Jimi
                     cast.Stage=stage;
                     cast.Aim=Angle=Aim;
                 }
-                From=Mathf.Clamp01((float)(offset/200));
-                To=Mathf.Clamp01((float)((offset+BattleClock.StepMs*Snapshot.AttackSpeed/1000)/200));
+                From=cast.CutProgress;
+                double step=BattleClock.StepMs*Snapshot.AttackSpeed/1000;
+                To=offset+step>=200-1e-6?1:Mathf.Clamp01((float)((offset+step)/200));
+                cast.CutProgress=To;
                 break;
             }
         }
@@ -179,7 +181,11 @@ namespace Jimi
         public float Blade(float t)
         {
             float sign=Mathf.Sign(Dir(Angle).x);
-            if(Id==16 && cast.Stage?.Index==1)sign=-sign;
+            if(Id==16)
+            {
+                if(cast.Stage?.Index==1)sign=-sign;
+                if(cast.Stage?.Index==3)return Angle+sign*Attack.Arc*(.65f-t);
+            }
             if(Id==3)return Angle+Mathf.Clamp(Mathf.DeltaAngle(Angle,90),-30,30)*Mathf.Clamp01(2*t-1);
             if(Id==4)return 90+sign*(t-.5f)*270;
             return Angle+(Attack.PhysicalType=="Slash"?sign*Attack.Arc*(.5f-t):0);

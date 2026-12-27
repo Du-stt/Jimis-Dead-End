@@ -65,6 +65,7 @@ namespace Jimi
             if(Id==13 && Marks.Count>0)
             {
                 if(!helmLanded)MoveHelm(p,t);
+                p.Constrain();
                 return;
             }
             bool roll=Body.Rolling(t),retreat=Id==10 && t<ActiveMs;
@@ -87,13 +88,13 @@ namespace Jimi
             if(roll || retreat)
             {
                 double dt=t-(roll?Body.RollMs:StartMs);
-                delta=(roll?Vector2.right*2*Body.RollDir:cast.Vector*cast.Skill.Travel*.001f)*(Ease(dt)-Ease(dt+BattleClock.StepMs));
+                delta=(roll?Vector2.right*Rules.RollTravel*.001f*Body.RollDir:cast.Vector*cast.Skill.Travel*.001f)*(Ease(dt)-Ease(dt+BattleClock.StepMs));
             }
             else if(dash)delta=Dir(Angle)*(cast.Stage?.Travel??cast.Skill.Travel)*.001f*(To-From);
             else if(t<Body.PushEnd)delta=Vector2.right*Body.Push*.055f;
             if(delta==Vector2.zero)return;
             var dest=p.Foot+delta;
-            dest.x=Mathf.Clamp(dest.x,-8.7f,8.7f);
+            dest.x=Mathf.Clamp(dest.x,-p.Limit,p.Limit);
             float ground=Runner.Ground(dest.x);
             // Remove only motion into the surface. Re-evaluate each step at corners.
             if((dash || retreat) && dest.y<ground && dest.x>-6 && dest.x<-4)
@@ -106,6 +107,7 @@ namespace Jimi
             }
             if(p.Grounded && p.Floor==0 && delta.y==0)dest.y=ground;
             p.Foot=dest;
+            p.Constrain();
             if(dest.y<=ground){p.Foot.y=ground;p.Grounded=true;p.Floor=0;}
             else if(delta.y!=0 || p.Floor==0 || !Runner.OnDeck(dest.x)){p.Grounded=false;p.Floor=0;}
         }
@@ -127,7 +129,7 @@ namespace Jimi
             if(Now>=nextStrike)
             {
                 nextStrike=Now+rules.AttackPeriodMs;
-                if(pattern%3==1)shots.Add(new Shot{Position=center,Velocity=(Origin-center).normalized*6,End=Now+3000});
+                if(pattern%3==1)shots.Add(new Shot{Position=center,Velocity=(Origin-center).normalized*rules.EnemySpeed*.001f,End=Now+3000});
                 else
                 {
                     bool actual=Vector2.Distance(center,Origin)<=2.35f;
@@ -140,7 +142,7 @@ namespace Jimi
             {
                 var shot=shots[i];
                 shot.Position+=shot.Velocity*Runner.Dt;
-                if(Now>=shot.End || shot.Position.y<Runner.Ground(shot.Position.x)){shots.RemoveAt(i);continue;}
+                if(sword.Outside(shot.Position) || Now>=shot.End || shot.Position.y<Runner.Ground(shot.Position.x)){shots.RemoveAt(i);continue;}
                 if(sword.Id==5 && sword.To>sword.From && sword.Contact(shot.Position-Origin,.15f))
                 {
                     sword.Reflect(shot.Position,shot.Velocity);shots.RemoveAt(i);continue;

@@ -106,12 +106,12 @@ namespace Jimi
                 Box(-3.95f,4.55f,5.2f,.18f,0x291e32);
                 Box(-1.54f,3.76f,.38f,.66f,0x2d2236);
             }
-            for(int i=0;i<90;i++)
+            for(int i=0;i<player.HalfWidth*10;i++)
             {
-                float x=-9+i*.2f,h=Runner.Ground(x);
+                float x=-player.HalfWidth+i*.2f,h=Runner.Ground(x);
                 Box(x,-6,.21f,h+6,0x17162a);
                 Box(x,h-.25f,.21f,.25f,0x563241);
-                Box(x,h-.065f,.21f,.065f,0xffb268);
+                Box(x,h-.025f,.21f,.065f,0xffb268);
             }
             for(int i=1;i<=2;i++)
             {
@@ -199,9 +199,9 @@ namespace Jimi
             void Panel(float x,float y,float width,float height) => Block(new Rect(x,y,width,height),new Color(.06f,.045f,.12f,.86f));
             Panel(22,20,345,95);
             Label(38,30,"JIMI   /   KATANA  01001    HP "+sword.Body.HP);
-            Label(38,57,$"SPIRIT   {sword.Spirit}     /     100");
+            Label(38,57,$"SPIRIT   {sword.Spirit}     /     {rules.MaxSpirit}");
             Block(new Rect(40,88,300,7),Ink(0x523954));
-            Block(new Rect(40,88,3*sword.Spirit,7),Ink(sword.ResourceFlashMs>Now?0xff6258:0x5ceadd));
+            Block(new Rect(40,88,300*sword.Spirit/rules.MaxSpirit,7),Ink(sword.ResourceFlashMs>Now?0xff6258:0x5ceadd));
             Panel(w-335,20,312,95);
             Label(w-320,31,$"HITS   {sword.Hits}       TOTAL   {sword.Total}");
             Label(w-320,60,$"DPS   {sword.Total*1000/ System.Math.Max(1000,Now-sword.FirstHitMs):0.0}     {sword.State}");
@@ -266,7 +266,8 @@ namespace Jimi
             }
             if(help)
             {
-                Panel(w-335,285,312,316);
+                Panel(w-335,285,312,354);
+                Label(w-320,604,$"Tab: {(wide?"Arena":"Training")}   Wheel: {zoom*.001f:0.00}x");
                 if(!menu && GUI.Button(new Rect(w-320,562,136,30),"Level +1"))sword.SetLevel(sword.Level+1,Now);
                 if(!menu && GUI.Button(new Rect(w-176,562,136,30),"F12 Drill"))Tool(12);
                 string[] actions={"F2 Stats","F3 Input","F4 Shapes","F5 Reload","F6 Reset","F7 Half","F8 Quarter","F9 Pause","F10 Step"};

@@ -29,7 +29,7 @@ namespace Jimi
                 Angle=sword.Angle==180?180-swing:swing;
                 Pull=Mathf.Sin(rise*Mathf.PI*.5f)*(1-cut);
                 Drive=cut*(1-rest);
-                Reach=Mathf.Lerp(1.32f,move.Length*.001f,Mathf.Max(Pull,Drive));
+                Reach=Mathf.Lerp(1.32f,(move.PhysicalType=="Pierce"?2.25f:1.85f),Mathf.Max(Pull,Drive));
                 Trail=cut*(1-Mathf.SmoothStep(0,1,Progress(timeMs,sword.HelmLandMs,sword.HelmLandMs+160)));
                 return;
             }
@@ -46,7 +46,7 @@ namespace Jimi
             float end=Slash ? sword.Blade(strike) : sword.Angle;
             Angle=Mathf.Lerp(Mathf.Lerp(sword.Angle,end,load),sword.Angle,settle);
             if (!Slash) Angle-=face*12*Pull;
-            Reach=Mathf.Lerp(1.32f,move.Length*.001f,Drive);
+            Reach=Mathf.Lerp(1.32f,(move.PhysicalType=="Pierce"?2.25f:1.85f),Drive);
         }
 
         // Distance along the trail runs from the oldest tip (0) to the blade (1).

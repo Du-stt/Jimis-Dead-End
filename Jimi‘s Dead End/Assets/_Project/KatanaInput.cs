@@ -56,6 +56,7 @@ namespace Jimi
             id is 10 or 11 || Id==10 && Success && id==8 ? RecoveryMs:
             id==DodgeIntent ? OpenMs:RecoveryMs+(OpenMs-RecoveryMs)*cast.Skill.LinkRatio/1000;
 
+        public bool CanLink(int id,double now)=>now>=Ready(id) || BetweenCuts(id,now);
         bool BetweenCuts(int id,double now)
         {
             if(Id!=16 || id is not (10 or 11))return false;
@@ -187,7 +188,7 @@ namespace Jimi
                 if(next!=0 && now>=Ready(next))Start(next,now,c);
                 return;
             }
-            if(Buffered>0 && (now>=Ready(Buffered) || BetweenCuts(Buffered,now)) && Enough(Buffered,c))
+            if(Buffered>0 && CanLink(Buffered,now) && Enough(Buffered,c))
             {
                 Body.Guarding=false;
                 if(Buffered==12)

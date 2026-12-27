@@ -17,11 +17,33 @@ namespace Jimi
         public string Guard,Dodge,SheatheA,SheatheB,ForesightKey,SheatheKey,AssistKey;
         public int ColumnWidth,ColumnHeight,DashWidth,ForesightRecoverRatio,TestMotionValue,StaggerThreshold,StaggerRatio;
         public int BlueCost,BlueIntervalMs,ReflectRatio,ReflectSpeed,CorrectAngle,GainRatio,AttackPeriodMs,TestDamage;
+        public int AttackRangeRatio, SkillTravelRatio, ProjectileSpeedRatio, ProjectileSizeRatio;
+        public int CameraViewRatio, CameraMin, CameraMax, CameraOffset, CameraDeadZone;
+        public int ArenaWidth, ArenaHeight, RollTravel, EnemySpeed, CleanupMargin;
         public Skill[] Skills;
         public SpiritStage[] Stages;
-        public int AssistStart, ForesightWindowMs, IaiWindowMs, HelmEnhanced, HelmHits, HelmTripleHits, HelmIntervalMs;
+        public int MaxSpirit, AssistStart, ForesightWindowMs, IaiWindowMs, HelmEnhanced, HelmHits, HelmTripleHits, HelmIntervalMs;
         public int LevelBonus, Level1Ms, Level2Ms, Level3Ms;
         public Skill Get(int id){return Array.Find(Skills,x=>x.Id==100100+id);}
+        static int Scale(int value,int ratio){return checked((int)Math.Round((double)value*ratio/1000d,MidpointRounding.AwayFromZero));}
+        void ApplyScale()
+        {
+            foreach(var m in Skills)
+            {
+                if(m.Id==100113)continue;
+                m.Length=Scale(m.Length,AttackRangeRatio);
+                m.Radius=Scale(m.Radius,AttackRangeRatio);
+                m.Travel=Scale(m.Travel,SkillTravelRatio);
+                m.WaveRange=Scale(m.WaveRange,AttackRangeRatio);
+                m.WaveWidth=Scale(m.WaveWidth,ProjectileSizeRatio);
+                m.WaveHeight=Scale(m.WaveHeight,ProjectileSizeRatio);
+                m.WaveSpeed=Scale(m.WaveSpeed,ProjectileSpeedRatio);
+            }
+            foreach(var stage in Stages)stage.Travel=Scale(stage.Travel,SkillTravelRatio);
+            DashWidth=Scale(DashWidth,AttackRangeRatio);
+            RollTravel=Scale(RollTravel,SkillTravelRatio);
+            EnemySpeed=Scale(EnemySpeed,ProjectileSpeedRatio);
+        }
         public static CombatRules Load(string json)
         {
 #if CONFIG_EXPORT
@@ -42,7 +64,7 @@ namespace Jimi
                     ((i==16 || i==6 || i==7 || i==9 || i==10) && (m.WaveSpeed<=0 || m.WaveRange<=0 || m.WaveWidth<=0 || m.WaveHeight<=0)))
                     throw new Exception("Invalid katana action "+i);
             }
-            if(rules.AssistStart<0 || rules.AssistStart>100 || rules.ForesightWindowMs<0 || rules.IaiWindowMs<0 ||
+            if(rules.AssistStart<0 || rules.MaxSpirit<=0 || rules.AssistStart>rules.MaxSpirit || rules.ForesightWindowMs<0 || rules.IaiWindowMs<0 ||
                 rules.HelmEnhanced<0 || rules.HelmHits<=0 || rules.HelmTripleHits<=0 || rules.HelmIntervalMs<=0 ||
                 rules.LevelBonus<0 || rules.Level1Ms<=0 || rules.Level2Ms<=0 || rules.Level3Ms<=0 ||
                 rules.Stages==null || rules.Stages.Length!=3)throw new Exception("Katana parameters");
@@ -55,6 +77,14 @@ namespace Jimi
                     (i==0 ? stage.OffsetMs!=third.StartupMs : stage.OffsetMs<rules.Stages[i-1].OffsetMs+200) ||
                     stage.OffsetMs+200>third.StartupMs+third.ActiveMs)throw new Exception("SpiritStage "+(i+1));
             }
+            if(rules.AttackRangeRatio<=0 || rules.SkillTravelRatio<0 || rules.ProjectileSpeedRatio<=0 ||
+                rules.ProjectileSizeRatio<=0 || rules.CameraMin<=0 || rules.CameraViewRatio<rules.CameraMin ||
+                rules.CameraViewRatio>rules.CameraMax || rules.CameraOffset<0 || rules.CameraOffset>100 ||
+                rules.CameraDeadZone<0 || rules.ArenaWidth<1000 || rules.ArenaHeight<1000 ||
+                rules.RollTravel<0 || rules.EnemySpeed<=0 || rules.CleanupMargin<0)throw new Exception("Arena parameters");
+#if !CONFIG_EXPORT
+            rules.ApplyScale();
+#endif
             return rules;
         }
     }

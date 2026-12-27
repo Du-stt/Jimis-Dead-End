@@ -73,7 +73,7 @@ namespace Jimi
                     && clock.Advance(1,1,false,false)==0,"clock "+fps);
             }
             var json=File.ReadAllText(Training.ConfigPath);
-            Training.Parse(json); // User tuning must not change regression expectations.
+            SpaceChecks(Training.Parse(json));
             var c=new TrainingConfig {
                 JumpCount=2,JumpHeight=3000,AirJumpHeight=3000,RiseMs=360,FallMs=290,MaxFallSpeed=21000,
                 MoveSpeed=6000,AccelMs=100,ReverseMs=100,BrakeMs=67,DropRepeatMs=280,
@@ -245,6 +245,44 @@ namespace Jimi
             Debug.Log("JIMI CHECKS PASSED");
         }
 
+        static void SpaceChecks(TrainingConfig c)
+        {
+            var rules=CombatRules.Load(Resources.Load<TextAsset>("Combat").text);
+            var player=new Runner{HalfWidth=18,Ceiling=15.3f};
+            var camera=new ArenaCamera();
+            foreach(var size in new[]{new Vector2(1600,900),new Vector2(1024,768),new Vector2(2560,1080)})
+            foreach(int zoom in new[]{1000,1300,1600})
+            foreach(int sign in new[]{-1,1})
+            {
+                player.Foot=new Vector2(sign*20,sign>0?18:0);
+                player.Constrain();
+                Check(Math.Abs(player.Foot.x-sign*17.7f)<.001 && player.Foot.y<=14.301f,"air wall");
+                camera.Follow(player,rules,size,size,zoom,1);
+                Vector2 half=size/(2*camera.Unit);
+                Check(Math.Abs(camera.Center.x)<=Math.Max(0,18-half.x)+.001 &&
+                    Math.Abs(camera.Center.y-7.65f)<=Math.Max(0,7.65f-half.y)+.001,"camera bounds");
+                Check(Vector2.Distance(player.Foot,camera.WorldPoint(camera.ScreenPoint(player.Foot)))<.0001f,"mouse projection");
+            }
+            player=new Runner();
+            for(int j=0;j<2;j++)
+            {
+                float start=player.Foot.y;
+                for(int i=0;i<22;i++)player.Tick(c,(22*j+i)*BattleClock.StepMs,0,i==0,true,false,false,true,1);
+                float expected=(j==0?c.JumpHeight:c.AirJumpHeight)*.001f;
+                Check(Math.Abs(player.Foot.y-start-expected)<.02,"jump height "+j);
+            }
+            var katana=new Katana(2,rules){Spirit=100};
+            player=new Runner();
+            for(int i=0;i<3;i++)katana.Tick(katana.OpenMs,c,Keys.Assist,Keys.Assist,0);
+            for(int i=0;i<90;i++)
+            {
+                double now=katana.StartMs+i*BattleClock.StepMs;
+                katana.Tick(now,c,0,0,0);
+                katana.MovePlayer(player,c,now,0,0);
+            }
+            Check(Math.Abs(player.Foot.x-1.2f)<.001,"stage displacement "+player.Foot.x);
+        }
+
         static void MotionChecks(TrainingConfig c)
         {
             if(Application.isBatchMode)
@@ -285,7 +323,7 @@ namespace Jimi
                         Check(sword.Id==8,"roundslash before jump");
                         double start=sword.StartMs;
                         for(int j=1;j<=46;j++)Tick(start+j*BattleClock.StepMs,0);
-                        Check(player.Foot.x>2.99f && Mathf.Abs(path.At(.5f,Vector2.zero).x-1.5f)<.01f,"world path midpoint");
+                        Check(player.Foot.x>4.49f && Mathf.Abs(path.At(.5f,Vector2.zero).x-2.25f)<.01f,"world path midpoint");
                         double t=start+800;
                         if(source==2)timeline.SyncJump(buttons,t,true);
                         else
@@ -320,11 +358,11 @@ namespace Jimi
                 return runner.Foot;
             }
             var slide=Dash(Vector2.zero,-5);
-            Check(Mathf.Abs(slide.x-4.5f*Mathf.Cos(5*Mathf.Deg2Rad))<.001f && slide.y==0,"shallow ground slide");
+            Check(Mathf.Abs(slide.x-6.75f*Mathf.Cos(5*Mathf.Deg2Rad))<.001f && slide.y==0,"shallow ground slide");
             var fall=Dash(Vector2.up,-30);
-            Check(Mathf.Abs(fall.x-4.5f*Mathf.Cos(30*Mathf.Deg2Rad))<.001f && fall.y==0,"land mid dash");
+            Check(Mathf.Abs(fall.x-6.75f*Mathf.Cos(30*Mathf.Deg2Rad))<.001f && fall.y==0,"land mid dash");
             var wall=Dash(new Vector2(8.5f,0),30);
-            Check(Mathf.Abs(wall.x-8.7f)<.001f && Mathf.Abs(wall.y-2.25f)<.001f,"wall slide");
+            Check(Mathf.Abs(wall.x-8.7f)<.001f && Mathf.Abs(wall.y-3.375f)<.001f,"wall slide");
             var ramp=Dash(new Vector2(-4.5f,.5f),-170);
             Check(ramp.x<-5 && Mathf.Abs(ramp.y-Runner.Ground(ramp.x))<.001f,"ramp tangent");
         }
@@ -347,6 +385,16 @@ namespace Jimi
             Check(sword.Hits==24,"two targets, twelve contacts each "+sword.Hits);
             Tick(sword.OpenMs,Keys.Assist);
             Check(sword.Id==8 && sword.Spirit==0,"assist finisher");
+            pair=new[]{new TrainingTarget(1,5f)};
+            sword=new Katana(9){Spirit=80};
+            for(int i=0;i<3;i++)
+            {
+                Tick(sword.OpenMs,Keys.Assist);
+                for(double t=sword.StartMs+BattleClock.StepMs;t<sword.OpenMs-.01;t+=BattleClock.StepMs)Tick(t);
+            }
+            Check(sword.Hits==6 && sword.Spirit==20,"waves never refund");
+            Tick(sword.OpenMs,Keys.Assist);
+            Check(sword.Id==16,"insufficient after waves");
             foreach(var key in new[]{Keys.Foresight,Keys.Sheathe})
             {
                 sword=new Katana(9){Spirit=100};
@@ -460,6 +508,10 @@ namespace Jimi
             Check(s.Id==3,"right rise");Step(s.OpenMs,r);Step(s.OpenMs+51);Check(s.Id==2,"right thrust loop");
             s=new Katana(2){Spirit=61};s.SetLevel(3,0);Step(0,k);Step(500,k);Step(551);Step(1120,k);Step(1171);Step(s.OpenMs,l);
             Check(s.Id==9 && s.Level==2,"left blue flurry");
+            Check(s.RecoveryMs-s.ActiveMs==120,"one blue interval");
+            Begin();Step(300,q);s.Counter(420);Check(!s.Success,"foresight exclusive end");
+            Sheathe();Step(700,Keys.Guard);s.Counter(879);Check(s.Success,"iai 179");
+            Sheathe();Step(700,Keys.Guard);s.Counter(880);Check(!s.Success,"iai exclusive end");
             s=new Katana(2){Spirit=80};s.SetLevel(3,0);Step(0,k);Step(500,k);Step(551);Step(1120,k|l|r);
             Check(s.Id==10,"foresight beats blue");
             Begin();Step(600,shift);Step(610,hold,shift);Check(s.Body.Rolling(611) && s.Id==0,"shift first");

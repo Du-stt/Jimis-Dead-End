@@ -34,11 +34,20 @@ namespace Jimi
         string notice;
         Vector2 previous, view;
         bool stepRequested;
-        float lift;
+        bool wide;
+        int zoom;
+        ArenaCamera cameraState;
+        void SetBounds()
+        {
+            player.HalfWidth=wide?rules.ArenaWidth*.0005f:9;
+            player.Ceiling=wide?rules.ArenaHeight*.001f:10.2f;
+            player.Constrain();
+            sword.Bounds=player;
+        }
         double Now => ticks * BattleClock.StepMs;
         Vector2 Origin => player.Foot + Vector2.up * .5f;
-        float Unit => Mathf.Min(Screen.width/18f,Screen.height/10.2f);
-        Vector2 ScreenPoint(Vector2 p) => new Vector2(Screen.width*.5f,Screen.height*.83f) + new Vector2(p.x,lift-p.y)*Unit;
+        float Unit => cameraState.Unit;
+        Vector2 ScreenPoint(Vector2 p) => cameraState.ScreenPoint(p);
 
         public static TrainingConfig Parse(string json)
         {
@@ -76,6 +85,14 @@ namespace Jimi
             return Directory.GetDirectories(root).Select(d=>Path.Combine(d,"Assets/_Project/Resources/Training.json")).Single(File.Exists);
         }
 
+        static ButtonControl[][] BindControls(TrainingConfig next,CombatRules combat)
+        {
+            if(Keyboard.current==null || Mouse.current==null)return Array.Empty<ButtonControl[]>();
+            return new[]{next.Left,next.Right,next.Jump,next.Drop,next.Primary,next.Secondary,next.Special,
+                combat.Guard,combat.Dodge,combat.SheatheA,combat.SheatheB,combat.ForesightKey,combat.SheatheKey,combat.AssistKey}
+                .Select(keys=>keys.Split('|').Select(Bind).ToArray()).ToArray();
+        }
+
         void LoadConfig(bool reload)
         {
             try
@@ -83,13 +100,20 @@ namespace Jimi
                 var next = Parse(reload ? File.ReadAllText(WorkspaceConfig()) : Resources.Load<TextAsset>("Training").text);
                 var combat=CombatRules.Load(reload?File.ReadAllText(Path.Combine(Path.GetDirectoryName(WorkspaceConfig()),"Combat.json")):Resources.Load<TextAsset>("Combat").text);
                 if(next.Jump=="w|leftCtrl|rightCtrl")next.Jump="w|space";
-                var map = new[]{next.Left,next.Right,next.Jump,next.Drop,next.Primary,next.Secondary,next.Special,
-                    combat.Guard,combat.Dodge,combat.SheatheA,combat.SheatheB,combat.ForesightKey,combat.SheatheKey,combat.AssistKey}
-                    .Select(keys=>keys.Split('|').Select(Bind).ToArray()).ToArray();
+                var map=BindControls(next,combat);
+                foreach(var action in next.Actions)
+                {
+                    var scaled=combat.Get(action.Id-100100);
+                    action.Length=scaled.Length;
+                    action.Radius=scaled.Radius;
+                }
                 rules=combat;
+                zoom=rules.CameraViewRatio;
+                if(player!=null)SetBounds();
                 if(sword!=null)
                 {
                     sword.Rules=rules;sword.ClearIntent();
+                    sword.Spirit=Math.Min(sword.Spirit,rules.MaxSpirit);
                     var body=sword.Body;
                     body.MaxHP=next.MaxHP;body.MaxStamina=next.MaxStamina;
                     body.HP=Math.Min(body.HP,body.MaxHP);
@@ -130,7 +154,9 @@ namespace Jimi
             previous = view = Vector2.zero;
             inputEpochMs=RealMs;
             ResetControls();
-            aim = lift = 0;
+            aim=0;
+            SetBounds();
+            cameraState.Follow(player,rules,new Vector2(Screen.width,Screen.height),Vector2.zero,zoom,0);
         }
 
         void Tool(int id)
@@ -165,6 +191,11 @@ namespace Jimi
         {
             var k = Keyboard.current;
             if (k == null || Mouse.current == null) return;
+            if(bindings.Length==0)
+            {
+                bindings=BindControls(config,rules);
+                ResetControls();
+            }
             noticeTime -= Time.unscaledDeltaTime;
             if (k.escapeKey.wasPressedThisFrame) { menu = !menu; held=timeline.Flush(); return; }
             if (menu) { held=timeline.Flush(); return; }
@@ -172,6 +203,16 @@ namespace Jimi
             for (int i=0;i<12;i++)
                 if (k[(Key)((int)Key.F1+i)].wasPressedThisFrame) Tool(i+1);
 #endif
+            if(k.tabKey.wasPressedThisFrame)
+            {
+                wide=!wide;
+                ResetFight();
+                Notify(wide?"Arena / 36 x 15.3":"Training / 18 x 10.2");
+            }
+            var mouse=Mouse.current;
+            int wheel=Math.Sign(mouse.scroll.y.ReadValue());
+            zoom=Mathf.Clamp(zoom-wheel*50,rules.CameraMin,rules.CameraMax);
+            cameraState.Follow(player,rules,new Vector2(Screen.width,Screen.height),mouse.position.ReadValue(),zoom,Time.unscaledDeltaTime);
             double frameMs=RealMs-inputEpochMs;
             // Reconcile missed key transitions without replaying timestamped edges.
             timeline.SyncJump(bindings[2],frameMs,SpaceState());
@@ -191,7 +232,7 @@ namespace Jimi
             Vector2 mouse = Mouse.current.position.ReadValue();
             Vector2 delta = new Vector2(mouse.x,Screen.height-mouse.y)-ScreenPoint(Origin);
             if (delta.magnitude > config.DeadZone*.001f*Unit) aim = Mathf.Atan2(-delta.y,delta.x)*Mathf.Rad2Deg;
-            sword.Cursor=Origin+new Vector2(delta.x,-delta.y)/Unit;
+            sword.Cursor=cameraState.WorldPoint(new Vector2(mouse.x,Screen.height-mouse.y));
             int dir = (held & (Keys.Left|Keys.Right)) switch
             {
                 Keys.Left => -1, Keys.Right => 1, Keys.None => 0, _ => lastDir
@@ -205,7 +246,6 @@ namespace Jimi
             bool success=sword.Success;
             PracticeStep();
             if(!success && sword.Success)PlayCounter();
-            lift = Mathf.Max(0,player.Foot.y-5.5f);
             ticks++;
             pressed = 0;
         }
