@@ -55,6 +55,7 @@ namespace Jimi
             b.Rules=Rules;
             int ultimate=b.Dog?4:8;
             int id=0;
+            bool busy=Actors.Exists(other=>other!=b && other.Action is Laser or Finale or Cross or Wall);
             if(b.Hot && Now>=b.NextUltimate && !Actors.Exists(other=>other!=b && other.Action!=Wait && other.Sequence==(other.Dog?4:8)))
             {
                 id=ultimate;b.NextUltimate=Now+Rules.UltimateCooldownMs;
@@ -72,13 +73,19 @@ namespace Jimi
                     if(Mathf.Abs(diff.x)<2 && diff.y<0 && !b.Dog && i==2)weight+=4;
                     if(i==b.Last)weight*=.18f;
                     if(i==b.Prior)weight*=.5f;
-                    if(i==4 && Shots.Count>24)continue;
+                    if(!b.Dog && (i==4 || i==5 || i==7) && (busy || Shots.Count>24 || b.Cool[10]>Now))continue;
+                    if(b.Dog && i==2 && Shots.Count>24)continue;
+                    if(Mathf.Abs(b.Pos.x)>Player.HalfWidth-2 && i==1)weight*=1.8f;
+                    if(hero.y-Player.Map.Ground(hero.x)>1 && i==2)weight*=1.5f;
+                    if(b.Face*diff.x<0 && i==3)weight*=2;
+                    if(b.HP*4<b.Max && i==1)weight*=1.25f;
                     total+=weight;
                     if(rng.NextDouble()*total<weight)id=i;
                 }
             }
             b.Sequence=id;b.Count++;b.Prior=b.Last;b.Last=id;
             b.Cool[id]=Now+(id==3?6500:2400);
+            if(!b.Dog && id is 4 or 5 or 7)b.Cool[10]=Now+8500;
             b.Name=(b.Dog?DogNames:BirdNames)[id];
             b.Chain=(b.Dog?DogChains:BirdChains)[id];b.Index=0;
             BeginNext(b,hero);
@@ -118,6 +125,7 @@ namespace Jimi
                 case Rise:b.Goal=Clamp(b,new Vector2(0,Player.Ceiling*.62f));break;
                 case Bomb:b.Goal=Clamp(b,new Vector2(hero.x+5*b.Face,Mathf.Max(hero.y+4,b.Pos.y)));break;
                 case Recoil:
+                    b.Cool[11]=Now+2800;
                     b.Goal=Clamp(b,b.Pos+Vector2.left*b.Face*4);
                     Area(b.Pos,3,b.Damage(520),250);Pressure(b,hero,700);break;
                 case Swabs:
@@ -138,9 +146,21 @@ namespace Jimi
                     break;
                 case Rings:
                     Ring(b,320,6);Ring(b,460,3.6f);break;
-                case Wind:Pressure(b,hero,1450);break;
+                case Wind:
+                    Pressure(b,hero,1450);
+                    Fire(b,3002,b.Pos,hero-b.Pos,350);
+                    break;
                 case Sweep:case Wheel:case Laser:case Finale:
-                    Beam(b,action,hero);break;
+                    Beam(b,action,hero);
+                    if(action==Laser && b.Hot)
+                    {
+                        for(int sign=-1;sign<=1;sign+=2)
+                        {
+                            var edge=new Vector2((Player.HalfWidth-.5f)*sign,hero.y+2);
+                            Fire(b,3002,edge,hero-edge,650);
+                        }
+                    }
+                    break;
                 case Act.Towers:
                     for(int i=0;i<6;i++)
                     {
@@ -210,7 +230,7 @@ namespace Jimi
                     if(Now>=b.Until && b.Index<b.Chain.Length && b.Chain[b.Index]==Horn)
                     {
                         var d=hero-b.Pos;
-                        if(d.magnitude<2.6f && b.Cool[3]<=Now){b.Chain=new[]{Recoil};b.Index=0;b.Cool[3]=Now+6500;}
+                        if((d.magnitude<2.6f || d.x*b.Face<0) && b.Cool[3]<=Now && b.Cool[11]<=Now){b.Chain=new[]{Recoil};b.Index=0;b.Cool[3]=Now+6500;}
                         else if(Mathf.Abs(d.x)<1 && d.y< -3){b.Chain=new[]{Bomb};b.Index=0;}
                         else if(d.magnitude>8){b.Chain=new[]{Dive};b.Index=0;}
                     }
@@ -247,6 +267,8 @@ namespace Jimi
                     break;
                 case Pounce:case Dive:
                     bool dive=b.Action==Dive;
+                    if(!dive && !b.Linked && elapsed<r.DogChargeMs*.6f)
+                        b.Goal=Clamp(b,hero+(hero-b.Pos).normalized*1.45f);
                     if(b.Pulse==0 && elapsed>=(dive?r.DiveWindupMs:r.DogChargeMs))
                     {
                         var delta=Vector2.ClampMagnitude(b.Goal-b.Pos,(dive?r.DiveSpeed:r.DogPounceSpeed)*.001f*Runner.Dt*(b.Solo?r.SoloMove*.001f:1));
@@ -258,7 +280,8 @@ namespace Jimi
                         if(touch<=1 && touch<=floor)hits.Add(new Strike(b.Damage(dive?r.DiveValue:r.PounceValue),from,3));
                         else if(floor<=1)b.Stuck=dive;
                         else if((b.Pos-b.Goal).sqrMagnitude>.0001f)return;
-                        b.Pulse=1;b.Until=Now+(dive?r.DiveRecoveryMs:120);
+                        bool wall=!dive && b.Sequence==4 && Mathf.Abs(b.Pos.x)>=Player.HalfWidth-b.Body.Radius-.01f;
+                        b.Pulse=1;b.Until=Now+(wall?850:0)+(dive?r.DiveRecoveryMs:120);
                         if(!dive && b.Hot && b.Index==1 && !b.Linked && b.Sequence!=4)
                         {var chain=new List<Act>(b.Chain);chain.Insert(b.Index,Pounce);b.Chain=chain.ToArray();}
                     }

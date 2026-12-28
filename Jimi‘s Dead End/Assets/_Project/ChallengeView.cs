@@ -88,12 +88,22 @@ namespace Jimi
                     continue;
                 }
                 var pos=b.Pos;
+                if(intro>0)pos+=Vector2.up*(.6f*Mathf.Sin(intro*3));
+                if(b.Action==Challenge.Act.Bark || b.Action==Challenge.Act.Roar || b.Action==Challenge.Act.Horn)
+                    Arc(pos,b.Body.Radius+.45f*Mathf.Repeat((float)(Now-b.Since)/350,1),0,360,fire,.07f);
+                if(b.Action==Challenge.Act.Slam && b.Pulse==0)
+                    Arc(new Vector2(pos.x,player.Map.Ground(pos.x)),b.Sequence==4?4:2.3f,0,180,fire,.06f);
                 if(b.Action is Challenge.Act.Pounce or Challenge.Act.Dive && b.Pulse==0)
                 {
                     Line(pos,b.Goal,Fade(0xff6142,.22f),b.Body.Radius*2);
                     Line(pos,b.Goal,fire,.05f);
                 }
-                if(b.Disabled)pos.y-=.12f;
+                if(b.Disabled)
+                {
+                    float down=b.Action==Challenge.Act.Break?Mathf.Clamp01((float)(Now-b.Since)/Mathf.Max(1,rules.FallDownMs)):
+                        b.Action==Challenge.Act.Up?Mathf.Clamp01((float)(b.Until-Now)/Mathf.Max(1,rules.GetUpMs)):0;
+                    pos.y-=.3f*down;
+                }
                 if(b.Stuck)pos.x+=.12f*Mathf.Sin((float)Now*.04f);
                 if(b.Dog)Dog(pos,b.Face,b.Hot,b.Action==Challenge.Act.Bite);
                 else DrawBird(pos);
@@ -109,7 +119,7 @@ namespace Jimi
             void Text(float x,float y,float width,string s)=>GUI.Label(new Rect(x,y,width,25),s,label);
             if(fight==null)
             {
-                if(!menu && !help)Text(w/2-245,h-32,490,"J   DUO     /     K   DOG     /     L   BIRD     /     P   SPLIT");
+                if(!menu && !help)Text(w/2-245,h-84,490,"J   DUO     /     K   DOG     /     L   BIRD     /     P   SPLIT");
                 return;
             }
             int i=0;

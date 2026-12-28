@@ -257,13 +257,12 @@ namespace Jimi
             }
             CombatHud(w,h,style);
             BattleHud(w,h,style);
-            Label(32,h-43,"A D   MOVE      W / SPACE   JUMP x2      S   DROP");
+            if(fight!=null && noticeTime>0)Label(32,h-121,notice);
+            if(fight==null)Label(32,h-43,"A D   MOVE      W / SPACE   JUMP x2      S   DROP");
             Label(478,h-43,$"{Binding(Keys.Foresight)}  FORESIGHT   {Binding(Keys.Sheathe)}  SHEATHE   {Binding(Keys.Guard)}  GUARD   {Binding(Keys.Dodge)}  ROLL");
             Label(w-334,h-43,"M   MAP     F12   DRILL    ESC   MENU");
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if(!menu && GUI.Button(new Rect(w-195,h-92,155,38),"F1   /   TOOLS")) help=!help;
-#endif
-            Label(32,h-84,$"TRAINING   /   01      {(paused?"PAUSED":speed+"x")}     {(noticeTime>0?notice:"")}");
+            if(fight==null)Label(32,h-84,$"TRAINING   /   01      {(paused?"PAUSED":speed+"x")}     {(noticeTime>0?notice:"")}");
             if(inputs)
             {
                 Panel(22,125,412,335);

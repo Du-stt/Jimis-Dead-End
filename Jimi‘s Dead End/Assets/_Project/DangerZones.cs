@@ -17,6 +17,7 @@ namespace Jimi
             public double StartMs, EndMs, NextMs;
             public int Damage, Sent;
             public TrainingTarget Generator;
+            public CombatRules Snapshot;
         }
         Boss caster;
         void Area(Vector2 p,float radius,int damage,int delay)
@@ -58,7 +59,7 @@ namespace Jimi
         {
             var t=new TrainingTarget(10+nextPhone++,0){Center=p,Radius=.55f};
             Towers.Add(t);
-            Zones.Add(new Zone{Owner=b,Generator=t,Kind=Shape.Phone,Pos=p,Radius=.55f,StartMs=Now+delay,EndMs=Now+delay+1400});
+            Zones.Add(new Zone{Owner=b,Generator=t,Snapshot=b.Rules,Damage=b.Damage(b.Rules.Shot(3001).MotionValue),Kind=Shape.Phone,Pos=p,Radius=.55f,StartMs=Now+delay,EndMs=Now+delay+1400});
         }
         int nextPhone;
         void ZonesStep(Vector2 hero,List<Strike> hits)
@@ -73,7 +74,13 @@ namespace Jimi
                 if(Now<z.StartMs || Now>=z.EndMs)continue;
                 if(z.Kind==Shape.Phone)
                 {
-                    if(z.Sent<3 && age>=z.Sent*.42f){Fire(z.Owner,3001,z.Pos,hero-z.Pos);z.Sent++;}
+                    if(z.Sent<3 && age>=z.Sent*.42f)
+                    {
+                        int first=Shots.Count;
+                        if(Projectile.Emit(Shots,z.Snapshot,3001,z.Owner.Body.Id,z.Pos,hero-z.Pos,Now))
+                            for(int j=first;j<Shots.Count;j++)Shots[j].Damage=z.Damage;
+                        z.Sent++;Chime=true;
+                    }
                     continue;
                 }
                 if(z.Kind==Shape.Shock)

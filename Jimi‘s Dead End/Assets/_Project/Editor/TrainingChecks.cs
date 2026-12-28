@@ -448,6 +448,38 @@ namespace Jimi
             Check(a.Dead && b.Solo && !b.Hot,"survivor");
             b.Body.Total=b.Max;body.HP=0;fight.Finish();
             Check(fight.Status==Challenge.Result.Victory && shots.Count==0 && fight.Zones.Count==0,"simultaneous victory");
+            fight.Step(fight.WonMs+2200,heroAtRest(),heroAtRest(),hits);
+            Check(fight.Status==Challenge.Result.Complete,"results delay");
+            Vector2 heroAtRest()=>Vector2.up*.5f;
+            // A live partner keeps already scheduled attacks after an owner's death.
+            var next=new Challenge(3,player,sword,shots,4);
+            var owner=next.Actors[0];
+            shots.Add(Projectile.Plan(1,Vector2.up*4,heroAtRest(),sword.Rules,0,500));
+            owner.Body.Total=owner.Max;
+            next.Finish();
+            Check(shots.Count==1 && next.Status==Challenge.Result.Active,"solo death retains delayed shot");
+            shots.Clear();
+            var test=new Challenge(2,player,sword,shots,8);
+            test.Natural=test.Items=0;body.HP=0;test.Finish();
+            Check(test.Status==Challenge.Result.Lost,"exhausted lives");
+            body.HP=body.MaxHP;body.SafeUntilMs=999999;
+            test=new Challenge(2,player,sword,shots,9);
+            var dog=test.Actors[0];
+            dog.Body.Total=dog.Max/2;
+            test.Finish();
+            seen.Clear();
+            for(int i=0;i<2400;i++)
+            {
+                hits.Clear();
+                sword.Origin=heroAtRest();
+                test.Step(i*BattleClock.StepMs,sword.Origin,sword.Origin,hits);
+                seen.Add(dog.Action);
+            }
+            Check(dog.Hot && seen.Contains(Challenge.Act.Exhaust) && seen.Contains(Challenge.Act.Roar),"hound hunt");
+            Check(body.HP==body.MaxHP,"revive immunity");
+            shots.Clear();
+            var restart=new Challenge(1,player,sword,shots,10);
+            Check(restart.Full==2 && restart.Items==1 && restart.Natural==3,"fresh stock");
         }
 
         static void BirdChecks(TrainingConfig c)
@@ -850,13 +882,18 @@ namespace Jimi
         }
 
         [MenuItem("Jimi/Build training")]
-        public static void Build()
+        public static void Build()=>BuildWindows(true);
+
+        [MenuItem("Jimi/Build playtest")]
+        public static void BuildPlaytest()=>BuildWindows(false);
+
+        static void BuildWindows(bool development)
         {
             Run();
-            string path=Path.GetFullPath("../Builds/Training/Jimi.exe");
+            string path=Path.GetFullPath(development?"../Builds/Training/Jimi.exe":"../Builds/Playtest/Jimi.exe");
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             var report=BuildPipeline.BuildPlayer(new[]{"Assets/Scenes/SampleScene.unity"},path,
-                BuildTarget.StandaloneWindows64,BuildOptions.Development);
+                BuildTarget.StandaloneWindows64,development?BuildOptions.Development:BuildOptions.None);
             Check(report.summary.result==BuildResult.Succeeded,"Windows x64");
             Debug.Log("JIMI BUILD PASSED "+path);
         }

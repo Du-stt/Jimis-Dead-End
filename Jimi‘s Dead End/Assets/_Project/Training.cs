@@ -213,9 +213,9 @@ namespace Jimi
                 case 8: speed = speed == .25f ? 1 : .25f; break;
                 case 9: paused = !paused; held=timeline.Flush(); break;
                 case 10: stepRequested = paused; break;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 case 12: if(fight!=null || birdMode || splitDrill)SelectTrial(false,false);practice=!practice;ClearShots();nextStrike=Now+rules.AttackPeriodMs;break;
                 case 11:
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                     try
                     {
                         string folder=Path.Combine(Path.GetDirectoryName(WorkspaceConfig()),"TrainingArt");
@@ -223,8 +223,10 @@ namespace Jimi
                         scenery.Preview(art);
                     }
                     catch(Exception e) { Notify("ART FAILED / "+e.Message); Debug.LogWarning(e); }
-                    break;
+#else
+                    Notify("F11 / Editor or development build only");
 #endif
+                    break;
             }
         }
 
@@ -247,17 +249,17 @@ namespace Jimi
             noticeTime -= Time.unscaledDeltaTime;
             if (k.escapeKey.wasPressedThisFrame) { menu = !menu; held=timeline.Flush(); return; }
             if (menu) { held=timeline.Flush(); return; }
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
             for (int i=0;i<12;i++)
                 if (k[(Key)((int)Key.F1+i)].wasPressedThisFrame) Tool(i+1);
-#endif
             if(k.jKey.wasPressedThisFrame)StartChallenge(3);
             if(k.kKey.wasPressedThisFrame)StartChallenge(2);
             if(k.lKey.wasPressedThisFrame)StartChallenge(1);
             if(intro>0)
             {
                 intro=k.spaceKey.wasPressedThisFrame?0:intro-Time.unscaledDeltaTime;
-                held=timeline.Flush();return;
+                held=timeline.Flush();
+                if(intro<=0)intro=0;
+                return;
             }
             if(fight!=null)
             {
