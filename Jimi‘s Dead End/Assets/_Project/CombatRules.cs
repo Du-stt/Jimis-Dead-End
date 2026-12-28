@@ -4,6 +4,10 @@ using UnityEngine;
 #endif
 namespace Jimi
 {
+    [Serializable] public class ShotSpec
+    {
+        public int ProjectileId, Speed, Diameter, LifetimeMs, MotionValue, Count, Spread, TurnRate, TrackMs, SplitMs, ChildId;
+    }
     [Serializable] public class Skill : Move
     {
         public int LinkRatio, Travel, Armor, WaveValue, WaveRange, WaveSpeed, WaveHeight, WaveWidth;
@@ -20,6 +24,34 @@ namespace Jimi
         public int AttackRangeRatio, SkillTravelRatio, ProjectileSpeedRatio, ProjectileSizeRatio;
         public int CameraViewRatio, CameraMin, CameraMax, CameraOffset, CameraDeadZone;
         public int ArenaWidth, ArenaHeight, RollTravel, EnemySpeed, CleanupMargin;
+        public ShotSpec[] Projectiles;
+        public int MaxActiveProjectiles, MaxProjectilesPerSpawn, MaxSplitDepth;
+        public int BirdHP, BirdAttack, BirdHeight, BirdDistance, BirdSpeed, PhoneWindupMs, PhoneCount, PhoneIntervalMs;
+        public int HornIntervalMs, HornRecoveryMs, SwabCount, SwabHoldMs, SwabIntervalMs;
+        public int DiveWindupMs, DiveSpeed, DiveValue, DiveRecoveryMs;
+        public ShotSpec Shot(int id){return Array.Find(Projectiles,p=>p.ProjectileId==id);}
+        void CheckShots()
+        {
+            if(Projectiles==null || MaxActiveProjectiles<=0 || MaxProjectilesPerSpawn<=0 || MaxSplitDepth<0 ||
+                BirdHP<=0 || BirdAttack<0 || BirdHeight<0 || BirdDistance<0 || BirdSpeed<=0 || PhoneWindupMs<0 ||
+                PhoneCount<1 || PhoneIntervalMs<=0 || HornIntervalMs<0 || HornRecoveryMs<0 || SwabCount<=0 ||
+                SwabIntervalMs<0 || SwabHoldMs<0 || DiveWindupMs<0 || DiveSpeed<=0 || DiveValue<0 || DiveRecoveryMs<0)
+                throw new Exception("Projectile or bird settings");
+            for(int i=3001;i<=3005;i++)if(Shot(i)==null)throw new Exception("Missing "+i.ToString("D5"));
+            foreach(var p in Projectiles)
+            {
+                if(p.ProjectileId<3001 || p.ProjectileId>3999 || Shot(p.ProjectileId)!=p || p.Speed<=0 ||
+                    p.Diameter<=0 || p.LifetimeMs<=0 || p.MotionValue<0 || p.Count<1 || p.Spread<0 || p.Spread>360 ||
+                    p.TurnRate<0 || p.TrackMs<0 || p.SplitMs<0 || (p.ChildId==0)!=(p.SplitMs==0) || p.SplitMs>=p.LifetimeMs)
+                    throw new Exception("Invalid projectile "+p.ProjectileId);
+                var q=p;
+                for(int depth=0;q.ChildId!=0;depth++)
+                {
+                    q=Shot(q.ChildId);
+                    if(q==null || depth>=Projectiles.Length)throw new Exception("Missing or cyclic child "+p.ProjectileId);
+                }
+            }
+        }
         public Skill[] Skills;
         public SpiritStage[] Stages;
         public int MaxSpirit, AssistStart, ForesightWindowMs, IaiWindowMs, HelmEnhanced, HelmHits, HelmTripleHits, HelmIntervalMs;
@@ -85,6 +117,7 @@ namespace Jimi
 #if !CONFIG_EXPORT
             rules.ApplyScale();
 #endif
+            rules.CheckShots();
             return rules;
         }
     }

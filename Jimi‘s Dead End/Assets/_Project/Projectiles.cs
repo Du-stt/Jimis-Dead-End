@@ -13,6 +13,49 @@ namespace Jimi
         public float Radius, Margin;
         public double SpawnMs, MoveMs, HitMs;
         public bool Inside, Consumed;
+        public ShotSpec Spec;
+        public CombatRules Snapshot;
+        public int Depth;
+        bool aimOnMove;
+
+        public static bool Emit(List<Projectile> list,CombatRules rules,int id,int owner,Vector2 from,
+            Vector2 direction,double now,int holdMs=0,int depth=0,bool aimAtLaunch=false)
+        {
+            var spec=rules.Shot(id);
+            if(depth>rules.MaxSplitDepth || spec.Count>rules.MaxProjectilesPerSpawn ||
+                list.Count>rules.MaxActiveProjectiles-spec.Count)
+            {
+                Debug.LogWarning("Projectile limit "+id.ToString("D5"));
+                return false;
+            }
+            float angle=Mathf.Atan2(direction.y,direction.x)*Mathf.Rad2Deg;
+            for(int i=0;i<spec.Count;i++)
+            {
+                float turn=spec.Count==1?0:spec.Spread*((float)i/(spec.Count-1)-.5f);
+                var shot=Plan(owner,from,from+direction,rules,now,0,holdMs,holdMs,spec.LifetimeMs);
+                shot.Spec=spec;shot.Snapshot=rules;shot.Depth=depth;
+                shot.Radius=spec.Diameter*.0005f*rules.ProjectileSizeRatio*.001f;
+                shot.Velocity=Katana.Dir(angle+turn)*(spec.Speed*.001f*rules.ProjectileSpeedRatio*.001f);
+                shot.MotionValue=spec.MotionValue;
+                shot.Damage=EnemyDamage(rules,spec.MotionValue);
+                shot.aimOnMove=aimAtLaunch;
+                list.Add(shot);
+            }
+            return true;
+        }
+
+        public static int EnemyDamage(CombatRules rules,int value)
+        {
+            double amount=rules.BirdAttack*(value*.001);
+            return amount<=0?0:System.Math.Max(1,(int)System.Math.Round(amount,System.MidpointRounding.AwayFromZero));
+        }
+
+        public void Split(double now,List<Projectile> shots)
+        {
+            if(Consumed || Spec==null || Spec.ChildId==0 || now<MoveMs+Spec.SplitMs)return;
+            Consumed=true;
+            Emit(shots,Snapshot,Spec.ChildId,Owner,Position,Velocity,now,0,Depth+1);
+        }
 
         public static Vector2 Source(ShotOrigin kind,Vector2 owner,Vector2 anchor,Vector2 offset,
             Runner arena,ArenaCamera camera)
@@ -80,7 +123,22 @@ namespace Jimi
         {
             if(now<SpawnMs)return;
             var arena=sword.Bounds;
-            if(now>=SpawnMs+LifetimeMs || Outside(arena)){Consumed=true;return;}
+            if(now>=MoveMs+LifetimeMs || Outside(arena)){Consumed=true;return;}
+            if(Spec!=null && now>=MoveMs)
+            {
+                var aim=end-Position;
+                if(aim.sqrMagnitude>1e-8f)
+                {
+                    float desired=Mathf.Atan2(aim.y,aim.x)*Mathf.Rad2Deg;
+                    if(aimOnMove)Velocity=aim.normalized*Velocity.magnitude;
+                    else if(now<MoveMs+Spec.TrackMs)
+                    {
+                        float angle=Mathf.Atan2(Velocity.y,Velocity.x)*Mathf.Rad2Deg;
+                        Velocity=Katana.Dir(Mathf.MoveTowardsAngle(angle,desired,Spec.TurnRate*Runner.Dt))*Velocity.magnitude;
+                    }
+                }
+                aimOnMove=false;
+            }
             var travel=now>=MoveMs?Velocity*Runner.Dt:Vector2.zero;
             float ground=GroundTime(arena.Map,Position,travel,Radius);
             var relative=Position-sword.Origin;

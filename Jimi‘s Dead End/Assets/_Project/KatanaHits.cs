@@ -152,7 +152,7 @@ namespace Jimi
                 Vector2 d=target.Center-a.Origin;
                 var nearest=new Vector2(Math.Max(0,Math.Abs(d.x)-a.Rules.ColumnWidth*.0005f),
                     Math.Max(0,Math.Abs(d.y)-a.Rules.ColumnHeight*.0005f));
-                if(nearest.magnitude<=Training.Radius && target.Mode!=TargetMode.Invincible)a.Recorded.Add(target);
+                if(nearest.magnitude<=target.Radius && target.Mode!=TargetMode.Invincible)a.Recorded.Add(target);
             }
         }
 
@@ -165,7 +165,7 @@ namespace Jimi
         {
             Impacts.Advance(now);
             if(Id==15 && To>From && cast.Path[cast.Path.Count-1]!=origin)cast.Path.Add(origin);
-            foreach(var target in targets)Resolve(now,origin,Training.Radius,c,target);
+            foreach(var target in targets)Resolve(now,origin,target.Radius,c,target);
             if(Id==13 && helmLanded && now+1e-6>=ActiveMs && Marks.Count>0)Generate(now);
             if(To>From && Id is 6 or 7 or 9 or 10 or 16)
             {
@@ -210,16 +210,16 @@ namespace Jimi
                     if(w.Reflected)
                     {
                         if(target.Mode==TargetMode.Invincible)continue;
-                        float entry=Projectile.Entry(w.Center-target.Center,travel,Training.Radius+w.Radius);
+                        float entry=Projectile.Entry(w.Center-target.Center,travel,target.Radius+w.Radius);
                         if(entry<stop){stop=entry;first=target;}
                         continue;
                     }
                     float y=Mathf.Clamp(Vector2.Dot(target.Center-w.Center,Vector2.Perpendicular(w.Forward))*2000/w.Height,-1,1);
                     var point=w.Point(y);
-                    if(SegmentDistance(target.Center,point,point+travel)>Training.Radius+w.Width*.0005f)continue;
+                    if(SegmentDistance(target.Center,point,point+travel)>target.Radius+w.Width*.0005f)continue;
                     Hit(a,now,c,target,w.Segment,a.Success?1.2:1,
                         a.Stage?.WaveValue??m.WaveValue,true,
-                        target.Center+Vector2.ClampMagnitude(point-target.Center,Training.Radius),
+                        target.Center+Vector2.ClampMagnitude(point-target.Center,target.Radius),
                         Mathf.Atan2(w.Forward.y,w.Forward.x)*Mathf.Rad2Deg);
                 }
                 if(w.Reflected && stop<=1)

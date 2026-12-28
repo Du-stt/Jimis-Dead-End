@@ -18,6 +18,13 @@ namespace Jimi
 
         readonly TrainingArt art=new();
         TrainingTarget[] targets;
+        bool birdMode,splitDrill;
+        BirdTrial bird;
+        void SelectTrial(bool chicken,bool split)
+        {
+            birdMode=chicken;splitDrill=split;practice=false;
+            ResetFight();
+        }
         bool dual;
         TargetMode firstMode;
         public const float Radius = .46f;
@@ -159,6 +166,8 @@ namespace Jimi
             player.Foot=new Vector2(map.Spawn,map.Ground(map.Spawn));
             TrainingTarget Target(int id,float x)=>new(id,x,id==1?firstMode:TargetMode.Normal,map.Ground(x));
             targets=dual?new[]{Target(1,map.First),Target(2,map.Second)}:new[]{Target(1,map.Single)};
+            bird=birdMode?new BirdTrial(player,rules):null;
+            if(bird!=null)targets=new[]{bird.Target};
             stepRequested = false;
             previous = view = player.Foot;
             inputEpochMs=RealMs;
@@ -183,7 +192,7 @@ namespace Jimi
                 case 9: paused = !paused; held=timeline.Flush(); break;
                 case 10: stepRequested = paused; break;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-                case 12: practice=!practice;ClearShots();nextStrike=Now+rules.AttackPeriodMs;break;
+                case 12: if(birdMode || splitDrill)SelectTrial(false,false);practice=!practice;ClearShots();nextStrike=Now+rules.AttackPeriodMs;break;
                 case 11:
                     try
                     {
@@ -220,6 +229,8 @@ namespace Jimi
             for (int i=0;i<12;i++)
                 if (k[(Key)((int)Key.F1+i)].wasPressedThisFrame) Tool(i+1);
 #endif
+            if(k.bKey.wasPressedThisFrame)SelectTrial(!birdMode,false);
+            if(k.pKey.wasPressedThisFrame)SelectTrial(false,!splitDrill);
             if(k.tabKey.wasPressedThisFrame)
             {
                 wide=!wide;

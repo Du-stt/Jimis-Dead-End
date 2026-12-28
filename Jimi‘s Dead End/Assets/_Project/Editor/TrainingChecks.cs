@@ -254,6 +254,7 @@ namespace Jimi
             AssistChecks(c);
             ThirdChecks(c);
             ProjectileChecks(c);
+            BirdChecks(c);
             CombatChecks(c);
             Debug.Log("JIMI CHECKS PASSED");
         }
@@ -400,6 +401,62 @@ namespace Jimi
             Check(Mathf.Abs(wall.x-8.7f)<.001f && Mathf.Abs(wall.y-3.375f)<.001f,"wall slide");
             var ramp=Dash(new Vector2(-4.5f,.5f),-170);
             Check(ramp.x<-5 && Mathf.Abs(ramp.y-new ArenaMap().Ground(ramp.x))<.001f,"ramp tangent");
+        }
+
+        static void BirdChecks(TrainingConfig c)
+        {
+            var rules=new Katana(3).Rules;
+            var player=new Runner();
+            var bird=new BirdTrial(player,rules);
+            var shots=new System.Collections.Generic.List<Projectile>();
+            var incoming=new System.Collections.Generic.List<Strike>();
+            var hero=Vector2.up*.5f;
+            void Step(double t)=>bird.Step(t,player,hero,hero,rules,shots,incoming);
+            Step(700);
+            Step(1300);
+            hero+=Vector2.right;
+            for(int i=1;i<5;i++)Step(1300+250*i);
+            Check(shots.Count==10 && shots[0].Velocity!=shots[1].Velocity,"phones retarget");
+            hero-=Vector2.right;
+            Step(2800);
+            Check(shots.Count==16 && Mathf.Abs(Vector2.Angle(shots[5].Velocity,shots[10].Velocity)-10)<.01f,"interleaved fans");
+            Step(4000);Step(5500);
+            Check(shots.Count==22 && shots[16].MoveMs==6500 && shots[21].MoveMs==7500,"swab timeline");
+            Step(6150);
+            for(int i=1;i<=40;i++)Step(6150+i*BattleClock.StepMs);
+            Check(bird.State==BirdTrial.Phase.Recover && incoming.Count==1,"dive stops once");
+            var sword=new Katana(1){Bounds=player,Body=new Defense(c),Origin=hero};
+            var swab=shots[16];
+            var start=swab.Position;
+            swab.Advance(6499,sword,hero,incoming);
+            Check(swab.Position==start,"swab holds");
+            swab.Advance(6500,sword,hero-Vector2.right*3,incoming);
+            Check(Vector2.Angle(swab.Velocity,hero-Vector2.right*3-start)<.1f,"swab retargets");
+            bird=new BirdTrial(player,rules);
+            shots.Clear();incoming.Clear();
+            Step(700);
+            for(int i=0;i<5;i++)Step(1300+250*i);
+            Step(2800);Step(4000);Step(5500);
+            hero+=Vector2.right*6;
+            Step(6150);
+            for(int i=1;i<=40;i++)Step(6150+i*BattleClock.StepMs);
+            Check(bird.Stuck && incoming.Count==0,"missed dive sticks");
+            hero=sword.Origin;
+            shots.Clear();
+            Projectile.Emit(shots,rules,3005,1,Vector2.up*5,Vector2.right,0);
+            var parent=shots[0];
+            parent.Advance(0,sword,hero,incoming);
+            Check(parent.Velocity.y<0 && Vector2.Angle(parent.Velocity,Vector2.right)<2,"limited tracking");
+            parent.Split(799,shots);
+            Check(shots.Count==1,"no premature split");
+            parent.Split(800,shots);parent.Split(801,shots);
+            Check(shots.Count==4 && parent.Consumed && shots[1].Depth==1,"one split");
+            rules.MaxActiveProjectiles=4;
+            Check(!Projectile.Emit(shots,rules,3001,1,hero,Vector2.up,0) && shots.Count==4,"keep active at limit");
+            shots.Clear();rules.MaxProjectilesPerSpawn=2;
+            Check(!Projectile.Emit(shots,rules,3006,1,hero,Vector2.up,0),"atomic spawn limit");
+            rules.MaxSplitDepth=0;
+            Check(!Projectile.Emit(shots,rules,3001,1,hero,Vector2.up,0,0,1),"depth limit");
         }
 
         static void ProjectileChecks(TrainingConfig c)

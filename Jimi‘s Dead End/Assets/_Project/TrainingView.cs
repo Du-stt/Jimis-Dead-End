@@ -72,6 +72,38 @@ namespace Jimi
             return true;
         }
 
+        void DrawBird(Vector2 at)
+        {
+            if(bird.Defeated)return;
+            float face=Mathf.Sign(Origin.x-at.x);
+            float flap=.18f*Mathf.Sin((float)Now*.018f);
+            if(bird.State==BirdTrial.Phase.Swabs)
+            {
+                Line(at,bird.Aim,Ink(0xff6142),.07f);
+                Arc(bird.Aim,.44f,0,360,Ink(0xff6142));
+            }
+            if(bird.Stuck)at.x+=flap*.45f;
+            void Tile(float x,float y,float width,float height,int color)
+                =>Box(at.x+(face>0?x:-x-width),at.y+y,width,height,color);
+            Tile(-.55f,-.92f,1.1f,.28f,0xed9230);
+            Tile(-.73f,-.64f,1.42f,1.14f,0xf2d7a1);
+            Tile(-.52f,-.48f,1.23f,1.27f,0xfff4dd);
+            Tile(-.27f,.79f,.57f,.23f,0xe73b32);
+            Tile(.1f,.92f,.2f,.2f,0xe73b32);
+            Tile(-.95f,-.31f+flap,.77f,.53f,0xc99f75);
+            Tile(-.83f,-.18f+flap,.68f,.4f,0xf5e6c4);
+            Tile(.23f,.29f,.19f,.26f,0x271e30);
+            Tile(.26f,.45f,.07f,.07f,0xffffff);
+            Tile(.61f,.03f,.39f,.18f,0xffae32);
+            Tile(.41f,-.19f,.22f,.22f,0xe73b32);
+            if(bird.State==BirdTrial.Phase.Phones)
+            {
+                Tile(.53f,-.61f,.42f,.6f,0x222139);
+                Tile(.6f,-.51f,.28f,.42f,0x61cedb);
+            }
+            if(Now-bird.Target.LastHitMs<90)Arc(at,.91f,0,360,Color.white,.06f);
+        }
+
         void Landscape()
         {
             var points=player.Map.Terrain;
@@ -103,6 +135,7 @@ namespace Jimi
             if(flash>0)Block(new Rect(0,0,Screen.width,Screen.height),Fade(White,flash));
             foreach (var target in targets)
             {
+                if(bird!=null){DrawBird(target.Center);continue;}
                 float x=target.Center.x,baseY=target.Center.y-.55f;
                 bool custom=DrawArt("Dummy",x-.54f,baseY,1.08f,1.25f);
                 if(!custom)
@@ -118,7 +151,7 @@ namespace Jimi
                 };
                 if(custom)
                 {
-                    Arc(target.Center,Radius,0,360,Now-target.LastHitMs<90?Color.white:Ink(tint),.04f);
+                    Arc(target.Center,target.Radius,0,360,Now-target.LastHitMs<90?Color.white:Ink(tint),.04f);
                     continue;
                 }
                 for(int i=0;i<4;i++)
@@ -138,7 +171,7 @@ namespace Jimi
             DrawImpacts();
             if(!shapes)return;
             foreach(var target in targets)
-                Arc(target.Center,Radius,0,360,target.Mode==TargetMode.Guard?Color.magenta:new Color(1,.55f,0));
+                Arc(target.Center,target.Radius,0,360,target.Mode==TargetMode.Guard?Color.magenta:new Color(1,.55f,0));
             Arc(p,.45f,0,360,Color.cyan);
             Arc(p+Vector2.up*.25f,.25f,0,180,Color.green);
             Arc(p-Vector2.up*.25f,.25f,180,360,Color.green);
@@ -253,17 +286,18 @@ namespace Jimi
                 string[] actions={"F2 Stats","F3 Input","F4 Shapes","F5 Reload","F6 Reset","F7 Half","F8 Quarter","F9 Pause","F10 Step"};
                 for(int i=0;i<actions.Length;i++)
                     if(!menu && GUI.Button(new Rect(w-320+i%2*144,296+i/2*36,136,32),actions[i])) Tool(i+2);
-                if(!menu && GUI.Button(new Rect(w-176,440,136,32),dual?"Targets: 2":"Targets: 1"))
+                if(!menu && bird==null && GUI.Button(new Rect(w-176,440,136,32),dual?"Targets: 2":"Targets: 1"))
                 {
                     dual=!dual;
                     ResetFight();
                     Notify("TARGETS CHANGED / RESET");
                 }
-                if(!menu && GUI.Button(new Rect(w-320,476,280,30),"T1   /   "+firstMode+"   >"))
+                if(!menu && bird==null && GUI.Button(new Rect(w-320,476,136,30),"T1   /   "+firstMode+"   >"))
                 {
                     firstMode=(TargetMode)(((int)firstMode+1)%4);
                     targets[0].Mode=firstMode;
                 }
+                if(!menu && GUI.Button(new Rect(w-176,476,136,30),birdMode?"B  /  Dummies":"B  /  Bird"))SelectTrial(!birdMode,false);
                 sword.Infinite=GUI.Toggle(new Rect(w-320,512,140,28),sword.Infinite,"Infinite spirit");
                 if(!menu && GUI.Button(new Rect(w-176,508,136,28),"F11 Art")) Tool(11);
                 speed=GUI.HorizontalSlider(new Rect(w-320,540,260,25),speed,.1f,1);

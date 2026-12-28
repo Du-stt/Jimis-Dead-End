@@ -9,7 +9,8 @@ namespace Jimi
     public sealed class TrainingTarget
     {
         public readonly int Id;
-        public readonly Vector2 Center;
+        public Vector2 Center;
+        public float Radius=Training.Radius;
         public TargetMode Mode;
         public long Total;
         public int Hits, LastDamage;

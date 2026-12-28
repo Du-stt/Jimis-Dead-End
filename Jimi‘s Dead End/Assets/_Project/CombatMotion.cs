@@ -119,10 +119,18 @@ namespace Jimi
         int pattern;
         void PracticeStep()
         {
-            if(!practice)return;
+            if(!practice && bird==null && !splitDrill)return;
+            if(bird!=null && bird.Defeated)return;
             incoming.Clear();
             var center=targets[0].Center;
-            if(pattern%3==1 && !scheduled && Now>=nextStrike-300)
+            if(bird!=null)bird.Step(Now,player,Origin,sword.Origin,rules,shots,incoming);
+            if(splitDrill && Now>=nextStrike)
+            {
+                var source=center+Vector2.up*5.5f;
+                Projectile.Emit(shots,rules,3005,1,source,Origin-source,Now);
+                nextStrike=Now+rules.AttackPeriodMs;
+            }
+            if(practice && pattern%3==1 && !scheduled && Now>=nextStrike-300)
             {
                 // Cycle through the four spawn references using the training dummy's centre as its anchor.
                 var kind=(ShotOrigin)(pattern/3%4);
@@ -136,7 +144,7 @@ namespace Jimi
                 shots.Add(Projectile.Plan(targets[0].Id,source,Origin,rules,nextStrike-300,300));
                 scheduled=true;
             }
-            if(Now>=nextStrike)
+            if(practice && Now>=nextStrike)
             {
                 nextStrike=Now+rules.AttackPeriodMs;
                 scheduled=false;
@@ -150,6 +158,12 @@ namespace Jimi
             }
             foreach(var shot in shots)shot.Advance(Now,sword,Origin,incoming);
             sword.Body.Receive(Now,Origin,aim,sword,incoming);
+            for(int i=shots.Count-1;i>=0;i--)shots[i].Split(Now,shots);
+            if(bird!=null && bird.HP<=0)
+            {
+                bird.Defeated=true;bird.Target.Mode=TargetMode.Invincible;
+                ClearShots();return;
+            }
             shots.RemoveAll(shot=>shot.Consumed);
         }
     }

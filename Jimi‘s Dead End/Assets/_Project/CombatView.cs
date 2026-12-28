@@ -67,6 +67,31 @@ namespace Jimi
             Text(392,56,$"STAMINA    {b.Stamina:0}  /  {b.MaxStamina}");
             Block(new Rect(394,88,215,7),Ink(0x523954));
             Block(new Rect(394,88,215*b.Stamina/Mathf.Max(1,b.MaxStamina),7),Ink(0xffbe57));
+            if(bird!=null)
+            {
+                var screen=ScreenPoint(bird.Target.Center)*(w/Screen.width);
+                if(!bird.Defeated && (screen.x<0 || screen.x>w || screen.y<0 || screen.y>h))
+                {
+                    var mid=new Vector2(w,h)*.5f;
+                    var d=(screen-mid).normalized;
+                    var at=mid+d*Mathf.Min((mid.x-50)/Mathf.Abs(d.x),(mid.y-40)/Mathf.Abs(d.y));
+                    Block(new Rect(at.x-15,at.y-13,30,25),Ink(0xfff4dd));
+                    Block(new Rect(at.x-6,at.y-19,12,6),Ink(0xe73b32));
+                    Block(new Rect(at.x+4,at.y-7,4,5),Color.black);
+                    Block(new Rect(at.x+11,at.y,9,4),Ink(0xffae32));
+                    var matrix=GUI.matrix;
+                    GUIUtility.RotateAroundPivot(Mathf.Atan2(d.y,d.x)*Mathf.Rad2Deg,at);
+                    for(int i=0;i<9;i++)Block(new Rect(at.x+23+i,at.y-9+i,1.5f,18-2*i),Ink(0xffbf60));
+                    GUI.matrix=matrix;
+                    var label=at-d*54;
+                    Text(label.x-15,label.y-12,Vector2.Distance(Origin,bird.Target.Center).ToString("0.0"));
+                }
+                string status=bird.Defeated?"DOWN / F6":bird.Stuck?"STUCK":bird.State.ToString();
+                Block(new Rect(w/2-155,112,310,9),Ink(0x352039));
+                Block(new Rect(w/2-155,112,310f*bird.HP/bird.MaxHP,9),Ink(0xff6142));
+                Text(w/2-155,126,$"02001   {status}    {bird.HP} / {bird.MaxHP}",0xffbf60);
+            }
+            if(splitDrill)Text(w/2-105,122,"P   /   HOMING + SPLIT",0xffbf60);
             if(practice)Text(w/2-100,122,$"F12   {new[]{"STRIKE","SHOT","LAUNCH"}[pattern%3]}   {(nextStrike-Now)*.001:0.00}s",0xffbf60);
             if(hints && !help && !menu)
             {
@@ -254,6 +279,12 @@ namespace Jimi
                 {
                     Arc(shot.Position,.3f,0,360,Ink(0xff6142),.04f);
                     Line(shot.Position,shot.Position+shot.Velocity.normalized*1.2f,Ink(0xff6142),.04f);
+                }
+                else if(shot.Spec?.ProjectileId==3004)
+                {
+                    var d=shot.Velocity.normalized*.38f;
+                    Line(shot.Position-d,shot.Position+d,Ink(0xff6142),.08f);
+                    for(int sign=-1;sign<=1;sign+=2)Arc(shot.Position+d*sign,.1f,0,360,Ink(0xffeedc),.12f);
                 }
                 else Arc(shot.Position,shot.Radius,0,360,Ink(0xff6142),shot.Radius*.86f);
             }
