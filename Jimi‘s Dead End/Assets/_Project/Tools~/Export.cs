@@ -16,6 +16,11 @@ class Export
     static readonly List<SpiritStage> Stages = new List<SpiritStage>();
     static readonly List<Skill> Moves = new List<Skill>();
     static readonly HashSet<string> Seen = new HashSet<string>();
+    static readonly Dictionary<object,Dictionary<string,string>> Locations=new Dictionary<object,Dictionary<string,string>>();
+    static readonly Dictionary<string,Type> Tables=new Dictionary<string,Type>{
+        {"Monster",typeof(MonsterSpec)},{"BossAction",typeof(MonsterAction)},{"Hit",typeof(MonsterHit)},
+        {"Phase",typeof(MonsterPhase)},{"AI",typeof(MonsterCombo)}
+    };
     static int Errors;
     static string Sheet;
     static void Error(string cell,string message)
@@ -29,7 +34,7 @@ class Export
         var f=row.GetType().GetField(key);
         if(row==Config && f==null){row=Combat;f=typeof(CombatRules).GetField(key);}
         if(f==null || f.FieldType.IsArray){Error(cell,"Unknown field "+key);return;}
-        if(!(row is Move) && !(row is SpiritStage) && !(row is ShotSpec) && !Seen.Add(key)){Error(cell,"Duplicate "+key);return;}
+        if((row==Config || row==Combat) && !Seen.Add(key)){Error(cell,"Duplicate "+key);return;}
         if(value=="" && (key=="ReturnDelayMs" || key=="MoveRatio")){
             f.SetValue(row,-1); // Resolve inherited values after all workbooks have been read.
             return;
@@ -60,8 +65,14 @@ class Export
                 string name=(string)sheet.Attribute("name");
                 if(name.StartsWith("#"))continue;
                 Sheet=Path.GetFileName(file)+"/"+name;
+                int owner=0;
+                bool monster=Path.GetFileName(Path.GetDirectoryName(file))=="Monster";
+                if(monster && !int.TryParse(Path.GetFileName(file).Split('_')[0],out owner))Error("A1","Missing monster ID");
+                if(monster && name=="Action")name="BossAction";
+                Type tableType;
+                bool typed=Tables.TryGetValue(name,out tableType);
                 bool single=name=="Common" || name.StartsWith("@");
-                if(name!="Projectile" && name!="SpiritStage" && name!="Action" && name!="Weapon" && !single){Error("A1","Unknown sheet");continue;}
+                if(!typed && name!="Projectile" && name!="SpiritStage" && name!="Action" && name!="Weapon" && !single){Error("A1","Unknown sheet");continue;}
                 var target=rel[sheet.Attributes().First(a=>a.Name.LocalName=="id").Value];
                 var cells=doc(target.StartsWith("/")?target.Substring(1):"xl/"+target).Descendants(X+"row");
                 var header=new Dictionary<string,string>();
@@ -83,12 +94,26 @@ class Export
                         if(!get("B").StartsWith("#"))Set(Config,get("B"),get("D"),"D"+i);
                     }else if(i==2)header=data;
                     else{
-                        object record=name=="Projectile"?(object)new ShotSpec():name=="SpiritStage"?(object)new SpiritStage():name=="Action"?(object)new Skill():Config;
+                        object record=typed?Activator.CreateInstance(tableType):name=="Projectile"?(object)new ShotSpec():name=="SpiritStage"?(object)new SpiritStage():name=="Action"?(object)new Skill():Config;
+                        var cellsByKey=new Dictionary<string,string>();
+                        string rowId=get("A");
+                        int parsedId;
+                        if(typed && int.TryParse(rowId,out parsedId))
+                            rowId=parsedId.ToString(tableType.GetField("ActionId")==null?"D5":"D7");
                         var keys=new HashSet<string>();
                         foreach(var pair in header){
                             if(pair.Value.StartsWith("#") || pair.Value=="")continue;
                             if(!keys.Add(pair.Value))Error(pair.Key+"2","Duplicate field");
-                            Set(record,pair.Value,get(pair.Key),pair.Key+i+" ["+get("A")+"]");
+                            cellsByKey[pair.Value]=Sheet+"!"+pair.Key+i+" ["+rowId+"]";
+                            Set(record,pair.Value,get(pair.Key),pair.Key+i+" ["+rowId+"]");
+                        }
+                        if(typed){
+                            Locations.Add(record,cellsByKey);
+                            foreach(var f in tableType.GetFields())if(!keys.Contains(f.Name))Error("A2","Missing "+f.Name);
+                            var id=tableType.GetField("MonsterId")??tableType.GetField("ActionId");
+                            int numeric=(int)id.GetValue(record);
+                            if(monster && (id.Name=="MonsterId"?numeric:numeric/100)!=owner)
+                                Error("A"+i,"Wrong owner "+numeric.ToString(id.Name=="MonsterId"?"D5":"D7"));
                         }
                         if(record is ShotSpec){
                             foreach(var f in typeof(ShotSpec).GetFields())if(!keys.Contains(f.Name))Error("A2","Missing "+f.Name);
@@ -121,7 +146,19 @@ class Export
             if(m.ReturnDelayMs==-1)m.ReturnDelayMs=Config.DefaultReturnDelayMs;
             if(m.MoveRatio==-1)m.MoveRatio=Config.LowMoveRatio;
         }
+        Combat.Monsters=Locations.Keys.OfType<MonsterSpec>().OrderBy(m=>m.MonsterId).ToArray();
+        Combat.BossActions=Locations.Keys.OfType<MonsterAction>().OrderBy(m=>m.ActionId).ToArray();
+        Combat.BossHits=Locations.Keys.OfType<MonsterHit>().OrderBy(m=>m.ActionId).ThenBy(m=>m.Segment).ToArray();
+        Combat.Phases=Locations.Keys.OfType<MonsterPhase>().OrderBy(m=>m.MonsterId).ToArray();
+        Combat.Combos=Locations.Keys.OfType<MonsterCombo>().OrderBy(m=>m.MonsterId).ThenBy(m=>m.Slot).ToArray();
         Combat.Projectiles=Shots.ToArray();
+        Combat.CheckMonsters((row,key,message)=>{
+            string location;
+            if(row==null || !Locations[row].TryGetValue(key,out location))location="Monster "+key;
+            Console.WriteLine(location+" "+message);
+            Errors++;
+        });
+        if(Errors>0)return 1;
         Combat.Stages=Stages.OrderBy(stage=>stage.Index).ToArray();
         Combat.Skills=Moves.OrderBy(m=>m.Id).ToArray();
         var serializer=new JavaScriptSerializer();

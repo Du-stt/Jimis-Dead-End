@@ -47,7 +47,11 @@ namespace Jimi
 
         public static int EnemyDamage(CombatRules rules,int value)
         {
-            double amount=rules.BirdAttack*(value*.001);
+            return EnemyDamage(rules.Monster(2001).Attack,value);
+        }
+        public static int EnemyDamage(int attack,int value)
+        {
+            double amount=attack*(value*.001);
             return amount<=0?0:System.Math.Max(1,(int)System.Math.Round(amount,System.MidpointRounding.AwayFromZero));
         }
 

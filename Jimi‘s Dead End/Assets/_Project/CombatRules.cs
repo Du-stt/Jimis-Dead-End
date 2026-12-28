@@ -16,7 +16,7 @@ namespace Jimi
     {
         public int Id, Index, OffsetMs, BladeValue, WaveValue, Travel, Gain, Counter, Sheathe;
     }
-    [Serializable] public class CombatRules
+    [Serializable] public partial class CombatRules
     {
         public string Guard,Dodge,SheatheA,SheatheB,ForesightKey,SheatheKey,AssistKey;
         public int ColumnWidth,ColumnHeight,DashWidth,ForesightRecoverRatio,TestMotionValue,StaggerThreshold,StaggerRatio;
@@ -25,35 +25,29 @@ namespace Jimi
         public int CameraViewRatio, CameraMin, CameraMax, CameraOffset, CameraDeadZone;
         public int ArenaWidth, ArenaHeight, RollTravel, EnemySpeed, CleanupMargin;
         public ShotSpec[] Projectiles;
-        public int DogAttack, DogSpeed, DogHeight, DogPounceSpeed, DogChargeMs;
-        public int PounceValue, BiteValue, TailValue, SlamValue, RoarValue;
-        public int BarkValue, BirdShare, EnrageHP, SoloAttack, SoloMove;
-        public int SoloIdle, BreakRatio, FallDownMs, BreakMs, GetUpMs;
+        public int SoloAttack, SoloMove;
+        public int SoloIdle, FallDownMs, BreakMs, GetUpMs;
         public int NaturalCount, ReviveItems, FirstLifeMs, SecondLifeMs, ThirdLifeMs;
         public int ReviveSpeed, LifeHP, LifeStamina, LifeSafeMs, DrinkRate;
         public int DrinkMove, FullItems, VictorySlowMs, VictoryRate, ResultDelayMs;
         public int LinkCooldownMs, UltimateCooldownMs;
         void CheckChallenge()
         {
-            if(BirdShare<=0 || BirdShare>=1000 || EnrageHP<0 || EnrageHP>1000 || BreakRatio<=0 ||
+            if(FirstLinkMs<0 ||
                 NaturalCount<0 || NaturalCount>3 || FirstLifeMs<=0 || SecondLifeMs<=0 || ThirdLifeMs<=0 ||
                 LifeHP<=0 || LifeHP>1000 || LifeStamina<0 || LifeStamina>1000 || ReviveSpeed<=0 ||
-                VictoryRate<=0 || VictoryRate>1000 || DogSpeed<=0 || DogPounceSpeed<=0 || SoloMove<=0 ||
+                VictoryRate<=0 || VictoryRate>1000 || SoloMove<=0 ||
                 DrinkMove>1000 || SoloIdle<0)throw new Exception("Challenge settings");
             foreach(var field in typeof(CombatRules).GetFields())
                 if(field.FieldType==typeof(int) && (int)field.GetValue(this)<0)throw new Exception(field.Name);
         }
         public int MaxActiveProjectiles, MaxProjectilesPerSpawn, MaxSplitDepth;
-        public int BirdHP, BirdAttack, BirdHeight, BirdDistance, BirdSpeed, PhoneWindupMs, PhoneCount, PhoneIntervalMs;
-        public int HornIntervalMs, HornRecoveryMs, SwabCount, SwabHoldMs, SwabIntervalMs;
-        public int DiveWindupMs, DiveSpeed, DiveValue, DiveRecoveryMs;
+
         public ShotSpec Shot(int id){return Array.Find(Projectiles,p=>p.ProjectileId==id);}
         void CheckShots()
         {
             if(Projectiles==null || MaxActiveProjectiles<=0 || MaxProjectilesPerSpawn<=0 || MaxSplitDepth<0 ||
-                BirdHP<=0 || BirdAttack<0 || BirdHeight<0 || BirdDistance<0 || BirdSpeed<=0 || PhoneWindupMs<0 ||
-                PhoneCount<1 || PhoneIntervalMs<=0 || HornIntervalMs<0 || HornRecoveryMs<0 || SwabCount<=0 ||
-                SwabIntervalMs<0 || SwabHoldMs<0 || DiveWindupMs<0 || DiveSpeed<=0 || DiveValue<0 || DiveRecoveryMs<0)
+                Projectiles.Length==0)
                 throw new Exception("Projectile or bird settings");
             for(int i=3001;i<=3005;i++)if(Shot(i)==null)throw new Exception("Missing "+i.ToString("D5"));
             foreach(var p in Projectiles)
@@ -137,6 +131,7 @@ namespace Jimi
 #endif
             rules.CheckShots();
             rules.CheckChallenge();
+            rules.CheckMonsters((row,key,message)=>{throw new Exception(key+" "+message);});
             return rules;
         }
     }

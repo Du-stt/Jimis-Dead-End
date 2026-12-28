@@ -15,51 +15,57 @@ namespace Jimi
             public Vector2 Pos, Origin, Direction;
             public float Radius, Speed, Angle, Rotate, Length;
             public double StartMs, EndMs, NextMs;
-            public int Damage, Sent;
+            public int Damage, Sent, IntervalMs, ProjectileId;
             public TrainingTarget Generator;
             public CombatRules Snapshot;
         }
         Boss caster;
-        void Area(Vector2 p,float radius,int damage,int delay)
+        void StrikeArea(Boss b,MonsterHit hit,int delay)
         {
-            Zones.Add(new Zone{Owner=caster,Pos=p,Radius=radius,Damage=damage,StartMs=Now+delay,EndMs=Now+delay+135});
+            Area(b.Pos+Vector2.right*b.Face*hit.Reach*.001f,hit.Radius*.001f,b.Damage(hit.MotionValue),delay,hit.LifeMs);
         }
-        void Ring(Boss b,int delay,float speed)
+        void Area(Vector2 p,float radius,int damage,int delay,int lifeMs=135)
         {
-            Zones.Add(new Zone{Owner=b,Kind=Shape.Ring,Pos=b.Pos,Speed=speed,StartMs=Now+delay,
-                EndMs=Now+delay+4200,Damage=b.Damage(520)});
+            Zones.Add(new Zone{Owner=caster,Pos=p,Radius=radius,Damage=damage,StartMs=Now+delay,EndMs=Now+delay+lifeMs});
+        }
+        void Ring(Boss b,int delay,MonsterHit hit)
+        {
+            Zones.Add(new Zone{Owner=b,Kind=Shape.Ring,Pos=b.Pos,Speed=hit.Speed*.001f,Length=hit.Radius*.001f,StartMs=Now+delay,
+                EndMs=Now+delay+hit.LifeMs,Damage=b.Damage(hit.MotionValue)});
         }
         void Shock(Boss b,int delay)
         {
+            var hit=b.Hit(3);
             for(int sign=-1;sign<=1;sign+=2)
-                Zones.Add(new Zone{Owner=b,Kind=Shape.Shock,Origin=b.Pos,Pos=b.Pos,Speed=sign*11,Radius=.62f,
-                    StartMs=Now+delay,EndMs=Now+delay+3200,Damage=b.Damage(540)});
+                Zones.Add(new Zone{Owner=b,Kind=Shape.Shock,Origin=b.Pos,Pos=b.Pos,Speed=sign*hit.Speed*.001f,Radius=hit.Radius*.001f,
+                    StartMs=Now+delay,EndMs=Now+delay+hit.LifeMs,Damage=b.Damage(hit.MotionValue)});
         }
-        void Pressure(Boss b,Vector2 hero,int duration)
+        void Pressure(Boss b,Vector2 hero,MonsterHit hit)
         {
-            Zones.Add(new Zone{Owner=b,Kind=Shape.Force,Attached=true,Pos=b.Pos,Radius=5,Speed=6,
-                Direction=(hero-b.Pos).normalized,StartMs=Now+200,EndMs=Now+duration});
+            Zones.Add(new Zone{Owner=b,Kind=Shape.Force,Attached=true,Pos=b.Pos,Radius=hit.Radius*.001f,Speed=hit.Speed*.001f,
+                Direction=(hero-b.Pos).normalized,StartMs=Now+200,EndMs=Now+hit.LifeMs});
         }
         void Beam(Boss b,Act act,Vector2 hero)
         {
             var offset=hero-b.Pos;
             float aim=Mathf.Atan2(offset.y,offset.x)*Mathf.Rad2Deg;
-            int count=act==Act.Wheel?4:1;
+            var hit=b.Hit();
+            int count=b.Move.Count;
             for(int i=0;i<count;i++)
             {
                 bool sweep=act==Act.Sweep || act==Act.Laser && b.Hot;
-                bool big=act==Act.Finale;
-                Zones.Add(new Zone{Kind=Shape.Beam,Owner=b,Pos=b.Pos,Attached=true,Radius=big?1.2f:.32f,
-                    Angle=aim+i*90-(sweep?55:0),Rotate=count==4?160:sweep?100:0,
-                    Length=act==Act.Sweep || count==4?5:40,StartMs=Now+(big?1050:500),EndMs=b.Until,
-                    Damage=b.Damage(big?1550:480)});
+
+                Zones.Add(new Zone{Kind=Shape.Beam,Owner=b,Pos=b.Pos,Attached=true,Radius=hit.Radius*.001f,IntervalMs=b.Move.IntervalMs,
+                    Angle=aim+i*360f/count-(sweep?55:0),Rotate=act==Act.Wheel?b.Rules.WheelRate:sweep?b.Rules.SweepRate:0,
+                    Length=hit.Reach*.001f,StartMs=Now+b.Move.StartupMs,EndMs=b.Until,
+                    Damage=b.Damage(hit.MotionValue)});
             }
         }
         void Tower(Boss b,Vector2 p,int delay)
         {
             var t=new TrainingTarget(10+nextPhone++,0){Center=p,Radius=.55f};
             Towers.Add(t);
-            Zones.Add(new Zone{Owner=b,Generator=t,Snapshot=b.Rules,Damage=b.Damage(b.Rules.Shot(3001).MotionValue),Kind=Shape.Phone,Pos=p,Radius=.55f,StartMs=Now+delay,EndMs=Now+delay+1400});
+            Zones.Add(new Zone{Owner=b,Generator=t,Snapshot=b.Rules,ProjectileId=b.Move.ProjectileId,Damage=b.Damage(b.Rules.Shot(b.Move.ProjectileId).MotionValue),Kind=Shape.Phone,Pos=p,Radius=.55f,StartMs=Now+delay,EndMs=Now+delay+b.Rules.TowerLifeMs});
         }
         int nextPhone;
         void ZonesStep(Vector2 hero,List<Strike> hits)
@@ -67,17 +73,17 @@ namespace Jimi
             Vector2 force=Vector2.zero;
             foreach(var z in Zones)
             {
-                if(z.Generator!=null && z.Generator.Total>=350){z.EndMs=Now;continue;}
+                if(z.Generator!=null && z.Generator.Total>=z.Snapshot.TowerHP){z.EndMs=Now;continue;}
                 float age=Mathf.Max(0,(float)(Now-z.StartMs)*.001f);
                 if(z.Attached)z.Pos=z.Owner.Pos;
                 if(z.Kind==Shape.Beam)z.Direction=Katana.Dir(z.Angle+age*z.Rotate);
                 if(Now<z.StartMs || Now>=z.EndMs)continue;
                 if(z.Kind==Shape.Phone)
                 {
-                    if(z.Sent<3 && age>=z.Sent*.42f)
+                    if(z.Sent<z.Snapshot.TowerShots && age>=z.Sent*z.Snapshot.TowerIntervalMs*.001f)
                     {
                         int first=Shots.Count;
-                        if(Projectile.Emit(Shots,z.Snapshot,3001,z.Owner.Body.Id,z.Pos,hero-z.Pos,Now))
+                        if(Projectile.Emit(Shots,z.Snapshot,z.ProjectileId,z.Owner.Body.Id,z.Pos,hero-z.Pos,Now))
                             for(int j=first;j<Shots.Count;j++)Shots[j].Damage=z.Damage;
                         z.Sent++;Chime=true;
                     }
@@ -92,7 +98,7 @@ namespace Jimi
                 bool Touch(Vector2 p)
                 {
                     var d=p-z.Pos;
-                    if(z.Kind==Shape.Ring)return Mathf.Abs(d.magnitude-z.Radius)<.62f;
+                    if(z.Kind==Shape.Ring)return Mathf.Abs(d.magnitude-z.Radius)<.45f+z.Length;
                     if(z.Kind==Shape.Beam)d-=z.Direction*Mathf.Clamp(Vector2.Dot(d,z.Direction),0,z.Length);
                     return d.magnitude<=z.Radius+.45f;
                 }
@@ -104,7 +110,7 @@ namespace Jimi
                 }
                 if(z.Hit || Now<z.NextMs || !actual && !(Sword.Id==10 && Touch(Sword.StartPoint)))continue;
                 hits.Add(new Strike(z.Damage,z.Pos){Virtual=!actual});
-                if(z.Kind==Shape.Beam)z.NextMs=Now+300;else z.Hit=true;
+                if(z.Kind==Shape.Beam)z.NextMs=Now+z.IntervalMs;else z.Hit=true;
             }
             for(int i=Zones.Count-1;i>=0;i--)
             {

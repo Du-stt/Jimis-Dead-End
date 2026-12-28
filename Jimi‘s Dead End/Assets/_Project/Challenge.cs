@@ -24,10 +24,15 @@ namespace Jimi
             public int Pulse, Sequence, Index;
             public Act[] Chain=Array.Empty<Act>();
             public double[] Cool=new double[14];
+            public int OwnerId=>Dog?2002:2001;
+            public MonsterSpec Base;
+            public MonsterPhase PhaseData;
+            public MonsterAction Move;
+            public MonsterHit Hit(int segment=1)=>Rules.HitFor(Move.ActionId,segment);
             public CombatRules Rules;
             public Vector2 Pos {get=>Body.Center;set=>Body.Center=value;}
             public bool Disabled=>Action is Act.Fall or Act.Break or Act.Up;
-            public int Damage(int value)=>Mathf.RoundToInt((Dog?Rules.DogAttack:Rules.BirdAttack)*.001f*value*(Solo?Rules.SoloAttack*.001f:1));
+            public int Damage(int value)=>Mathf.RoundToInt(Base.Attack*.001f*value*(Solo?Rules.SoloAttack*.001f:1));
         }
         public readonly List<Boss> Actors=new();
         public readonly List<Zone> Zones=new();
@@ -35,6 +40,7 @@ namespace Jimi
         public readonly List<Projectile> Shots;
         public readonly Runner Player;
         public readonly Katana Sword;
+        readonly CombatRules Opening;
         public CombatRules Rules;
         public Result Status;
         public double Now, WonMs, NextLink, Revival;
@@ -47,25 +53,27 @@ namespace Jimi
         readonly System.Random rng;
         public Challenge(int mode,Runner player,Katana sword,List<Projectile> shots,int seed)
         {
-            Player=player;Sword=sword;Shots=shots;Rules=sword.Rules;rng=new System.Random(seed);
+            Player=player;Sword=sword;Shots=shots;Opening=Rules=sword.Rules;rng=new System.Random(seed);
             sword.Body.Challenge=true;
             Natural=Rules.NaturalCount;Items=Rules.ReviveItems;Full=Rules.FullItems;
-            if(mode!=2)Add(false,Rules.BirdHP,650);
-            if(mode!=1)Add(true,Mathf.RoundToInt(Rules.BirdHP*(1000f-Rules.BirdShare)/Rules.BirdShare),mode==3?1650:650);
-            NextLink=11500;
+            if(mode!=2)Add(false,mode);
+            if(mode!=1)Add(true,mode);
+            NextLink=Rules.FirstLinkMs;
         }
-        void Add(bool dog,int max,int delay)
+        void Add(bool dog,int mode)
         {
-            var b=new Boss{Dog=dog,Max=Math.Max(1,max),Rules=Rules,Face=dog?1:-1,Until=delay,
-                Body=new TrainingTarget(dog?2:1,0){Radius=dog?1.1f:.88f}};
+            var m=Rules.Monster(dog?2002:2001);
+            var b=new Boss{Dog=dog,Base=m,PhaseData=Rules.PhaseFor(m.MonsterId),Max=m.MaxHP,Rules=Rules,
+                Face=dog?1:-1,Until=mode==3?m.DuoWaitMs:m.SoloWaitMs,
+                Body=new TrainingTarget(dog?2:1,0){Radius=m.Radius*.001f}};
             b.Pos=Clamp(b,Player.Foot+new Vector2(-b.Face*5,dog?1.5f:4.5f));
             b.Limit=Threshold(b);
             Actors.Add(b);
         }
         float Threshold(Boss b)
         {
-            int growth=b.Breaks==0?1000:b.Breaks==1?1200:b.Breaks==2?1400:1500;
-            return (float)Math.Ceiling((double)b.Max*Rules.BreakRatio*growth/1000000d);
+            int growth=b.Breaks==0?1000:b.Breaks==1?Rules.BreakSecond:b.Breaks==2?Rules.BreakThird:Rules.BreakLater;
+            return (float)Math.Ceiling((double)b.Max*b.PhaseData.BreakRatio*growth/1000000d);
         }
         Vector2 Clamp(Boss b,Vector2 pos)
         {
@@ -112,7 +120,7 @@ namespace Jimi
             {
                 shot.Advance(now,Sword,hero,hits);
                 if(shot.Explode && shot.OnGround && !shot.Reflected)
-                    Area(shot.Position,1.85f,shot.Damage,shot.DelayMs);
+                    Area(shot.Position,shot.Snapshot.BombRadius*.001f,shot.Damage,shot.DelayMs);
             }
             ZonesStep(hero,hits);
             Sword.Body.Receive(now,hero,Sword.Aim,Sword,hits);
@@ -141,9 +149,9 @@ namespace Jimi
                     b.Limit=Threshold(b);
                     Cancel(b,false);b.Name="BREAK";Set(b,Act.Fall,0);
                 }
-                else if(!b.Hot && !b.Disabled && b.HP*1000L<=b.Max*(long)Rules.EnrageHP)
+                else if(!b.Hot && !b.Disabled && b.HP*1000L<=b.Max*(long)b.PhaseData.EnrageHP)
                 {
-                    Cancel(b,false);b.Hot=true;b.Name="RAGE";Set(b,Act.Phase,800);Chime=true;
+                    Cancel(b,false);b.Hot=true;b.Name="RAGE";Set(b,Act.Phase,Rules.TransitionMs);Chime=true;
                 }
             }
             if(living==0)

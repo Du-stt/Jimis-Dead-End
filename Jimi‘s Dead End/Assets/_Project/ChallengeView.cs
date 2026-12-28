@@ -92,7 +92,7 @@ namespace Jimi
                 if(b.Action==Challenge.Act.Bark || b.Action==Challenge.Act.Roar || b.Action==Challenge.Act.Horn)
                     Arc(pos,b.Body.Radius+.45f*Mathf.Repeat((float)(Now-b.Since)/350,1),0,360,fire,.07f);
                 if(b.Action==Challenge.Act.Slam && b.Pulse==0)
-                    Arc(new Vector2(pos.x,player.Map.Ground(pos.x)),b.Sequence==4?4:2.3f,0,180,fire,.06f);
+                    Arc(new Vector2(pos.x,player.Map.Ground(pos.x)),b.Hit(b.Sequence==4?2:1).Radius*.001f,0,180,fire,.06f);
                 if(b.Action is Challenge.Act.Pounce or Challenge.Act.Dive && b.Pulse==0)
                 {
                     Line(pos,b.Goal,Fade(0xff6142,.22f),b.Body.Radius*2);

@@ -255,6 +255,7 @@ namespace Jimi
             ThirdChecks(c);
             ProjectileChecks(c);
             BirdChecks(c);
+            MonsterTableChecks(c);
             ChallengeChecks(c);
             CombatChecks(c);
             Debug.Log("JIMI CHECKS PASSED");
@@ -402,6 +403,38 @@ namespace Jimi
             Check(Mathf.Abs(wall.x-8.7f)<.001f && Mathf.Abs(wall.y-3.375f)<.001f,"wall slide");
             var ramp=Dash(new Vector2(-4.5f,.5f),-170);
             Check(ramp.x<-5 && Mathf.Abs(ramp.y-new ArenaMap().Ground(ramp.x))<.001f,"ramp tangent");
+        }
+
+        static void MonsterTableChecks(TrainingConfig c)
+        {
+            string source=Resources.Load<TextAsset>("Combat").text;
+            var rules=CombatRules.Load(source);
+            Array.Reverse(rules.Monsters);
+            Array.Reverse(rules.BossActions);
+            Array.Reverse(rules.Combos);
+            rules.Monster(2001).MaxHP=4321;
+            rules.Monster(2001).SoloWaitMs=0;
+            var row=rules.Combo(2001,1);
+            row.First=rules.MoveFor(2001,"Phones").ActionId;
+            row.Second=rules.MoveFor(2001,"Dive").ActionId;
+            row.Third=row.Fourth=row.Fifth=row.Sixth=0;
+            rules.MoveFor(row.First).StartupMs=321;
+            var player=new Runner();
+            var sword=new Katana(1){Bounds=player,Body=new Defense(c),Rules=rules};
+            var fight=new Challenge(1,player,sword,new System.Collections.Generic.List<Projectile>(),1);
+            var hits=new System.Collections.Generic.List<Strike>();
+            fight.Step(0,Vector2.zero,Vector2.zero,hits);
+            var bird=fight.Actors[0];
+            Check(bird.Max==4321 && bird.Move.StartupMs==321,"monster IDs and explicit zero");
+            fight.Rules=CombatRules.Load(source);
+            fight.Step(100,Vector2.zero,Vector2.zero,hits);
+            Check(bird.Rules==rules && bird.Move.StartupMs==321 && bird.Max==4321,"active combo snapshot");
+            fight.Step(bird.Until+1,Vector2.zero,Vector2.zero,hits);
+            Check(bird.Rules==fight.Rules && bird.Action==Challenge.Act.Dive && bird.Max==4321,"next action reload");
+            row.First=rules.MoveFor(2002,"Bite").ActionId;
+            bool rejected=false;
+            rules.CheckMonsters((record,key,message)=>{if(record==row && key=="First")rejected=true;});
+            Check(rejected,"cross-owner AI rejected");
         }
 
         static void ChallengeChecks(TrainingConfig c)
