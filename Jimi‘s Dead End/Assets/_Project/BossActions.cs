@@ -26,7 +26,7 @@ namespace Jimi
             if(Actors.Count!=2 || Now<NextLink)return;
             var a=Actors[0];var d=Actors[1];
             if(a.Dead || d.Dead || a.Linked || d.Linked)return;
-            bool ready(Boss b)=>b.Action==Wait && b.HP>0;
+            bool ready(Boss b)=>b.Action==Wait && b.HP>0 && Now>=b.ReadyMs;
             if(!ready(a) || !ready(d))
             {
                 if(ready(a))a.Until=Now+100;
@@ -36,10 +36,10 @@ namespace Jimi
             bool hot=a.Hot||d.Hot;
             Link=hot && !Advanced?3:Links<2?Links+1:rng.Next(1,hot?4:3);
             if(Link==3)Advanced=true;
-            Links++;NextLink=Now+Rules.LinkCooldownMs;
+            Links++;NextLink=Now+Paced(Rules.LinkCooldownMs);
             foreach(var b in Actors)
             {
-                b.Linked=true;b.Rules=Rules;b.Name="LINK "+(char)('A'+Link-1);
+                b.ComboStartMs=Now;b.Linked=true;b.Rules=Rules;b.Name="LINK "+(char)('A'+Link-1);
                 b.Chain=ReadChain(Opening,Opening.Combo(b.OwnerId,90+Link));
                 b.Index=0;b.Sequence=-1;
                 Set(b,Fly,Rules.LinkMoveMs);
@@ -55,7 +55,7 @@ namespace Jimi
             bool busy=Actors.Exists(other=>other!=b && other.Action is Laser or Finale or Cross or Wall);
             if(b.Hot && Now>=b.NextUltimate && !Actors.Exists(other=>other!=b && other.Action!=Wait && other.Sequence==(other.Dog?4:8)))
             {
-                id=ultimate;b.NextUltimate=Now+Rules.UltimateCooldownMs;
+                id=ultimate;b.NextUltimate=Now+Paced(Rules.UltimateCooldownMs);
             }
             else if(b.Count>0)
             {
@@ -84,9 +84,9 @@ namespace Jimi
             }
             if(id<0){Set(b,Wait,100);return;}
             var choice=Opening.Combo(b.OwnerId,id+1);
-            b.Sequence=id;b.Count++;b.Prior=b.Last;b.Last=id;
-            b.Cool[id]=Now+choice.CooldownMs;
-            if(choice.Pressure!=0)b.Cool[10]=Now+Opening.PressureCooldownMs;
+            b.ComboStartMs=Now;b.Sequence=id;b.Count++;b.Prior=b.Last;b.Last=id;
+            b.Cool[id]=Now+Paced(choice.CooldownMs);
+            if(choice.Pressure!=0)b.Cool[10]=Now+Paced(Opening.PressureCooldownMs);
             b.Name=(b.Dog?DogNames:BirdNames)[id];
             b.Chain=ReadChain(Opening,choice);b.Index=0;
             BeginNext(b,hero);
@@ -99,7 +99,11 @@ namespace Jimi
                 b.Linked=false;
                 var p=b.PhaseData;
                 int wait=b.Hot?rng.Next(p.HotMinMs,p.HotMaxMs+1):rng.Next(p.MinIdleMs,p.MaxIdleMs+1);
-                Set(b,Wait,Math.Max(Opening.IdleFloorMs,wait*(b.Solo?Rules.SoloIdle*.001:1)));
+                // Pace the full start-to-start cycle without slowing active hits or projectiles.
+                double idle=Math.Max(Opening.IdleFloorMs,wait*(b.Solo?Rules.SoloIdle*.001:1));
+                double cycle=Now-b.ComboStartMs+idle;
+                b.ReadyMs=b.ComboStartMs+Paced(cycle);
+                Set(b,Wait,b.ReadyMs-Now);
                 return;
             }
             Act action=b.Chain[b.Index++];
@@ -122,7 +126,7 @@ namespace Jimi
                 case Rise:b.Goal=Clamp(b,new Vector2(0,Player.Ceiling*.62f));break;
                 case Bomb:b.Goal=Clamp(b,new Vector2(hero.x+5*b.Face,Mathf.Max(hero.y+4,b.Pos.y)));break;
                 case Recoil:
-                    b.Cool[11]=Now+r.PushCooldownMs;
+                    b.Cool[11]=Now+Paced(r.PushCooldownMs);
                     b.Goal=Clamp(b,b.Pos+Vector2.left*b.Face*4);
                     StrikeArea(b,b.Hit(),r.PushDelayMs);Pressure(b,hero,b.Hit(2));break;
                 case Swabs:
@@ -213,7 +217,7 @@ namespace Jimi
                     float speed=b.Base.Speed*.001f*(b.Solo?r.SoloMove*.001f:1);
                     b.Pos=Clamp(b,Vector2.MoveTowards(b.Pos,hover,speed*Runner.Dt));
                     b.Face=Mathf.Sign(hero.x-b.Pos.x);
-                    if(Now>=b.Until)Choose(b,hero);
+                    if(Now>=b.Until && Now>=b.ReadyMs)Choose(b,hero);
                     return;
                 case Fly:case Rise:case Bomb:case Recoil:
                     b.Pos=Clamp(b,Vector2.Lerp(b.Start,b.Goal,Mathf.SmoothStep(0,1,u)));
@@ -228,7 +232,7 @@ namespace Jimi
                     if(Now>=b.Until && b.Index<b.Chain.Length && b.Chain[b.Index]==Horn)
                     {
                         var d=hero-b.Pos;
-                        if((d.magnitude<2.6f || d.x*b.Face<0) && b.Cool[3]<=Now && b.Cool[11]<=Now){b.Chain=new[]{Recoil};b.Index=0;b.Cool[3]=Now+Opening.Combo(b.OwnerId,4).CooldownMs;}
+                        if((d.magnitude<2.6f || d.x*b.Face<0) && b.Cool[3]<=Now && b.Cool[11]<=Now){b.Chain=new[]{Recoil};b.Index=0;b.Cool[3]=Now+Paced(Opening.Combo(b.OwnerId,4).CooldownMs);}
                         else if(Mathf.Abs(d.x)<1 && d.y< -3){b.Chain=new[]{Bomb};b.Index=0;}
                         else if(d.magnitude>8){b.Chain=new[]{Dive};b.Index=0;}
                     }

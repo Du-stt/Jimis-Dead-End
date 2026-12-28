@@ -33,7 +33,7 @@ namespace Jimi
         public MonsterHit[] BossHits;
         public MonsterPhase[] Phases;
         public MonsterCombo[] Combos;
-        public int FirstLinkMs,LinkMoveMs,LinkOffset,IdleFloorMs,FallSpeed,TransitionMs,BreakSecond,BreakThird,BreakLater;
+        public int BossAttackRate,FirstLinkMs,LinkMoveMs,LinkOffset,IdleFloorMs,FallSpeed,TransitionMs,BreakSecond,BreakThird,BreakLater;
         public int NearDistance,FarDistance,RecentWeight,PriorWeight,PressureCooldownMs,PressureLimit;
         public int WallStunMs,SlamRiseSpeed,TowerHP,TowerLifeMs,TowerShots,TowerIntervalMs,BombRadius,BombDelayMs;
         public int WheelRate,SweepRate,CrossStep,PushDelayMs,PushCooldownMs;
@@ -124,6 +124,7 @@ namespace Jimi
                 for(int slot=1;slot<=93;slot++)
                     if(ValidSlot(id,slot) && Combo(id,slot)==null)report(m,"MonsterId","Missing AI "+slot);
             }
+            if(BossAttackRate<1 || BossAttackRate>1000)report(null,"BossAttackRate","Expected 1..1000");
             if(FallSpeed<=0 || FarDistance<NearDistance || TowerHP<=0 || BreakSecond<=0 || BreakThird<=0 || BreakLater<=0 ||
                 TowerShots>MaxActiveProjectiles || (long)TowerIntervalMs*(TowerShots-1)>TowerLifeMs)
                 report(null,"","Invalid challenge thresholds or tower settings");

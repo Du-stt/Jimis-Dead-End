@@ -256,6 +256,7 @@ namespace Jimi
             ProjectileChecks(c);
             BirdChecks(c);
             MonsterTableChecks(c);
+            AttackRateChecks(c);
             ChallengeChecks(c);
             CombatChecks(c);
             Debug.Log("JIMI CHECKS PASSED");
@@ -437,6 +438,36 @@ namespace Jimi
             Check(rejected,"cross-owner AI rejected");
         }
 
+        static void AttackRateChecks(TrainingConfig c)
+        {
+            double Cycle(int mode,int rate)
+            {
+                var player=new Runner{HalfWidth=18};
+                var sword=new Katana(1){Bounds=player,Body=new Defense(c)};
+                sword.Body.SafeUntilMs=999999;
+                sword.Rules.BossAttackRate=rate;
+                var fight=new Challenge(mode,player,sword,new System.Collections.Generic.List<Projectile>(),7);
+                var boss=fight.Actors[0];
+                var hits=new System.Collections.Generic.List<Strike>();
+                double start=-1;
+                for(int i=0;i<3600;i++)
+                {
+                    hits.Clear();
+                    double now=i*BattleClock.StepMs;
+                    fight.Step(now,Vector2.up,Vector2.up,hits);
+                    if(boss.Count==1 && start<0)start=now;
+                    if(boss.Count==2)return now-start;
+                }
+                throw new Exception("No second attack");
+            }
+            for(int mode=1;mode<=2;mode++)
+            {
+                double rate=Cycle(mode,1000)/Cycle(mode,300);
+                Debug.Log("JIMI BOSS RATE "+mode+" "+rate);
+                Check(Math.Abs(rate-.3)<.015,"30 percent cycle");
+            }
+        }
+
         static void ChallengeChecks(TrainingConfig c)
         {
             var shots=new System.Collections.Generic.List<Projectile>();
@@ -467,7 +498,7 @@ namespace Jimi
             Check(body.HP>0 && fight.Natural==2,"natural revive");
             body.SafeUntilMs=999999;
             var seen=new System.Collections.Generic.HashSet<Challenge.Act>();
-            for(int i=0;i<10800;i++)
+            for(int i=0;i<36000;i++)
             {
                 hits.Clear();var hero=new Vector2(Mathf.Sin(i*.007f)*6,.5f);
                 sword.Origin=hero;

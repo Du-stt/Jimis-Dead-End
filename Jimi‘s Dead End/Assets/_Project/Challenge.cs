@@ -20,7 +20,7 @@ namespace Jimi
             public Act Action;
             public string Name="READY";
             public Vector2 Aim, Start, Goal;
-            public double Since, Until, NextUltimate, DeathMs;
+            public double ComboStartMs,ReadyMs,Since, Until, NextUltimate, DeathMs;
             public int Pulse, Sequence, Index;
             public Act[] Chain=Array.Empty<Act>();
             public double[] Cool=new double[14];
@@ -58,13 +58,14 @@ namespace Jimi
             Natural=Rules.NaturalCount;Items=Rules.ReviveItems;Full=Rules.FullItems;
             if(mode!=2)Add(false,mode);
             if(mode!=1)Add(true,mode);
-            NextLink=Rules.FirstLinkMs;
+            NextLink=Paced(Rules.FirstLinkMs);
         }
+        double Paced(double ms)=>ms*1000d/Opening.BossAttackRate;
         void Add(bool dog,int mode)
         {
             var m=Rules.Monster(dog?2002:2001);
             var b=new Boss{Dog=dog,Base=m,PhaseData=Rules.PhaseFor(m.MonsterId),Max=m.MaxHP,Rules=Rules,
-                Face=dog?1:-1,Until=mode==3?m.DuoWaitMs:m.SoloWaitMs,
+                Face=dog?1:-1,Until=Paced(mode==3?m.DuoWaitMs:m.SoloWaitMs),
                 Body=new TrainingTarget(dog?2:1,0){Radius=m.Radius*.001f}};
             b.Pos=Clamp(b,Player.Foot+new Vector2(-b.Face*5,dog?1.5f:4.5f));
             b.Limit=Threshold(b);
