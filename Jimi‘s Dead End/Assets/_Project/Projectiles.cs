@@ -12,7 +12,8 @@ namespace Jimi
         public int Owner, Damage, MotionValue, LifetimeMs;
         public float Radius, Margin;
         public double SpawnMs, MoveMs, HitMs;
-        public bool Inside, Consumed;
+        public bool Inside, Consumed, Explode, OnGround, Reflected;
+        public int DelayMs;
         public ShotSpec Spec;
         public CombatRules Snapshot;
         public int Depth;
@@ -151,6 +152,7 @@ namespace Jimi
                 float blade=Owner!=0?sword.ReflectTime(relative,delta,Radius):float.PositiveInfinity;
                 if(blade<=1 && blade<=body+1e-5f && blade<ground)
                 {
+                    Reflected=true;
                     sword.Reflect(Position+travel*blade,Velocity,MotionValue,LifetimeMs,Radius,Margin);
                     Consumed=true;return;
                 }
@@ -162,7 +164,8 @@ namespace Jimi
                 else if(sword.Id==10 && Entry(Position-sword.StartPoint,travel,reach)<ground)
                     hits.Add(new Strike(Damage,end-Velocity.normalized){Virtual=true});
             }
-            Position+=travel;
+            OnGround=ground<=1;
+            Position+=travel*Mathf.Min(1,ground);
             if(ground<=1 || Outside(arena))Consumed=true;
         }
     }

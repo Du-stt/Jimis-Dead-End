@@ -25,6 +25,24 @@ namespace Jimi
         public int CameraViewRatio, CameraMin, CameraMax, CameraOffset, CameraDeadZone;
         public int ArenaWidth, ArenaHeight, RollTravel, EnemySpeed, CleanupMargin;
         public ShotSpec[] Projectiles;
+        public int DogAttack, DogSpeed, DogHeight, DogPounceSpeed, DogChargeMs;
+        public int PounceValue, BiteValue, TailValue, SlamValue, RoarValue;
+        public int BarkValue, BirdShare, EnrageHP, SoloAttack, SoloMove;
+        public int SoloIdle, BreakRatio, FallDownMs, BreakMs, GetUpMs;
+        public int NaturalCount, ReviveItems, FirstLifeMs, SecondLifeMs, ThirdLifeMs;
+        public int ReviveSpeed, LifeHP, LifeStamina, LifeSafeMs, DrinkRate;
+        public int DrinkMove, FullItems, VictorySlowMs, VictoryRate, ResultDelayMs;
+        public int LinkCooldownMs, UltimateCooldownMs;
+        void CheckChallenge()
+        {
+            if(BirdShare<=0 || BirdShare>=1000 || EnrageHP<0 || EnrageHP>1000 || BreakRatio<=0 ||
+                NaturalCount<0 || NaturalCount>3 || FirstLifeMs<=0 || SecondLifeMs<=0 || ThirdLifeMs<=0 ||
+                LifeHP<=0 || LifeHP>1000 || LifeStamina<0 || LifeStamina>1000 || ReviveSpeed<=0 ||
+                VictoryRate<=0 || VictoryRate>1000 || DogSpeed<=0 || DogPounceSpeed<=0 || SoloMove<=0 ||
+                DrinkMove>1000 || SoloIdle<0)throw new Exception("Challenge settings");
+            foreach(var field in typeof(CombatRules).GetFields())
+                if(field.FieldType==typeof(int) && (int)field.GetValue(this)<0)throw new Exception(field.Name);
+        }
         public int MaxActiveProjectiles, MaxProjectilesPerSpawn, MaxSplitDepth;
         public int BirdHP, BirdAttack, BirdHeight, BirdDistance, BirdSpeed, PhoneWindupMs, PhoneCount, PhoneIntervalMs;
         public int HornIntervalMs, HornRecoveryMs, SwabCount, SwabHoldMs, SwabIntervalMs;
@@ -118,6 +136,7 @@ namespace Jimi
             rules.ApplyScale();
 #endif
             rules.CheckShots();
+            rules.CheckChallenge();
             return rules;
         }
     }

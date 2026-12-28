@@ -255,6 +255,7 @@ namespace Jimi
             ThirdChecks(c);
             ProjectileChecks(c);
             BirdChecks(c);
+            ChallengeChecks(c);
             CombatChecks(c);
             Debug.Log("JIMI CHECKS PASSED");
         }
@@ -401,6 +402,52 @@ namespace Jimi
             Check(Mathf.Abs(wall.x-8.7f)<.001f && Mathf.Abs(wall.y-3.375f)<.001f,"wall slide");
             var ramp=Dash(new Vector2(-4.5f,.5f),-170);
             Check(ramp.x<-5 && Mathf.Abs(ramp.y-new ArenaMap().Ground(ramp.x))<.001f,"ramp tangent");
+        }
+
+        static void ChallengeChecks(TrainingConfig c)
+        {
+            var shots=new System.Collections.Generic.List<Projectile>();
+            var hits=new System.Collections.Generic.List<Strike>();
+            var player=new Runner{HalfWidth=18};
+            var sword=new Katana(1){Bounds=player,Body=new Defense(c)};
+            var body=sword.Body;
+            var fight=new Challenge(3,player,sword,shots,1);
+            var a=fight.Actors[0];var b=fight.Actors[1];
+            Check(a.Max==9000 && b.Max==11000,"split HP");
+            a.Body.Total=2969;b.Body.Total=3629;
+            fight.Finish();
+            Check(!a.Disabled && !b.Disabled,"below 33 percent");
+            a.Body.Total=2970;b.Body.Total=3630;
+            fight.Finish();
+            Check(a.Disabled && b.Disabled && a.Gauge==0,"independent 33 percent");
+            a.Body.Total=5500;
+            fight.Finish();
+            Check(!a.Hot && a.Gauge==0,"break defers phase");
+            body.HP=10;fight.Heal(true,false,false,false);
+            Check(fight.Drinking,"drink lock");
+            fight.Heal(false,true,false,false);
+            Check(body.HP==body.MaxHP && fight.Full==1,"instant potion");
+            body.HP=0;fight.Finish();fight.Heal(false,false,false,true);
+            Check(body.HP>0 && fight.Items==0 && fight.Natural==3,"manual revive");
+            body.HP=0;fight.Finish();
+            for(int i=0;i<151;i++)fight.Heal(false,false,true,false);
+            Check(body.HP>0 && fight.Natural==2,"natural revive");
+            body.SafeUntilMs=999999;
+            var seen=new System.Collections.Generic.HashSet<Challenge.Act>();
+            for(int i=0;i<10800;i++)
+            {
+                hits.Clear();var hero=new Vector2(Mathf.Sin(i*.007f)*6,.5f);
+                sword.Origin=hero;
+                fight.Step(i*BattleClock.StepMs,hero,hero,hits);
+                seen.Add(a.Action);seen.Add(b.Action);
+                Check(shots.Count<500 && fight.Zones.Count<80 && Mathf.Abs(a.Pos.x)<=18,"encounter bounds");
+            }
+            Check(a.Hot && fight.Advanced && fight.Links>=3 && seen.Contains(Challenge.Act.Exhaust) &&
+                seen.Contains(Challenge.Act.Bite) && seen.Contains(Challenge.Act.Slam),"extended fight "+fight.Links);
+            b.Action=Challenge.Act.Wait;a.Body.Total=a.Max;fight.Finish();
+            Check(a.Dead && b.Solo && !b.Hot,"survivor");
+            b.Body.Total=b.Max;body.HP=0;fight.Finish();
+            Check(fight.Status==Challenge.Result.Victory && shots.Count==0 && fight.Zones.Count==0,"simultaneous victory");
         }
 
         static void BirdChecks(TrainingConfig c)

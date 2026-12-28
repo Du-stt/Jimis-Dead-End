@@ -72,6 +72,7 @@ namespace Jimi
             bool locked=Body.Locked(t) || freeze && Id!=9 || Id==10 && t<RecoveryMs;
             if(locked)p.Velocity.x=0;
             float ratio=Body.Guarding?.3f:Free?1:Attack.MoveRatio*.001f;
+            if(Drinking)ratio*=Rules.DrinkMove*.001f;
             if(freeze)p.Velocity.y=0;
             if(!freeze || roll || Id==9)
                 p.Tick(c,t,locked?0:Direction,control && !roll && !Body.Guarding && (pressed&Keys.Jump)!=0,
@@ -119,6 +120,13 @@ namespace Jimi
         int pattern;
         void PracticeStep()
         {
+            if(fight!=null)
+            {
+                incoming.Clear();
+                fight.Step(Now,Origin,sword.Origin,incoming);
+                if(fight.Chime)PlayCounter();
+                return;
+            }
             if(!practice && bird==null && !splitDrill)return;
             if(bird!=null && bird.Defeated)return;
             incoming.Clear();

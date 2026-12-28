@@ -18,6 +18,8 @@ namespace Jimi
 
     public sealed class Defense
     {
+        public bool Challenge;
+        public double SafeUntilMs;
         public int HP,MaxHP,LastDamage,BonusArmor;
         public float Stamina,MaxStamina,RollDir,Push;
         public double GuardMs,RollMs=-10000,StunEnd,ProtectionEnd,PerfectEnd,ReleaseEnd,RegenMs,PushEnd;
@@ -66,7 +68,7 @@ namespace Jimi
         // Collect eligible contacts first. A partial payment must never depend on hit order.
         public void Receive(double t,Vector2 origin,float aim,Katana sword,List<Strike> hits)
         {
-            if(HP<=0||hits.Count==0)return;
+            if(HP<=0||hits.Count==0 || t<SafeUntilMs)return;
             bool perfect=false,roll=false,blocked=false,behind=false;
             float bill=0;
             Strike guarded=default,open=default;
@@ -121,7 +123,7 @@ namespace Jimi
                 Launched=hit.Launch;
                 Push=Mathf.Sign(origin.x-hit.Source.x);
                 PushEnd=t+Math.Min(160,hit.StunMs);
-                sword.Interrupt(t,HP==0);
+                sword.Interrupt(t,HP==0 && !Challenge);
                 if(HP==0) Result="Dead / F6";
             }
         }

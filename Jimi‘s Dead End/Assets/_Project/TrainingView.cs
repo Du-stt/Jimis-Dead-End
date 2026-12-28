@@ -74,15 +74,15 @@ namespace Jimi
 
         void DrawBird(Vector2 at)
         {
-            if(bird.Defeated)return;
+            if(bird!=null && bird.Defeated)return;
             float face=Mathf.Sign(Origin.x-at.x);
             float flap=.18f*Mathf.Sin((float)Now*.018f);
-            if(bird.State==BirdTrial.Phase.Swabs)
+            if(bird?.State==BirdTrial.Phase.Swabs)
             {
                 Line(at,bird.Aim,Ink(0xff6142),.07f);
                 Arc(bird.Aim,.44f,0,360,Ink(0xff6142));
             }
-            if(bird.Stuck)at.x+=flap*.45f;
+            if(bird?.Stuck==true)at.x+=flap*.45f;
             void Tile(float x,float y,float width,float height,int color)
                 =>Box(at.x+(face>0?x:-x-width),at.y+y,width,height,color);
             Tile(-.55f,-.92f,1.1f,.28f,0xed9230);
@@ -96,12 +96,12 @@ namespace Jimi
             Tile(.26f,.45f,.07f,.07f,0xffffff);
             Tile(.61f,.03f,.39f,.18f,0xffae32);
             Tile(.41f,-.19f,.22f,.22f,0xe73b32);
-            if(bird.State==BirdTrial.Phase.Phones)
+            if(bird?.State==BirdTrial.Phase.Phones || fight?.Actors[0].Action==Challenge.Act.Phones)
             {
                 Tile(.53f,-.61f,.42f,.6f,0x222139);
                 Tile(.6f,-.51f,.28f,.42f,0x61cedb);
             }
-            if(Now-bird.Target.LastHitMs<90)Arc(at,.91f,0,360,Color.white,.06f);
+            if(bird!=null && Now-bird.Target.LastHitMs<90)Arc(at,.91f,0,360,Color.white,.06f);
         }
 
         void Landscape()
@@ -135,6 +135,7 @@ namespace Jimi
             if(flash>0)Block(new Rect(0,0,Screen.width,Screen.height),Fade(White,flash));
             foreach (var target in targets)
             {
+                if(fight!=null){DrawBattle();break;}
                 if(bird!=null){DrawBird(target.Center);continue;}
                 float x=target.Center.x,baseY=target.Center.y-.55f;
                 bool custom=DrawArt("Dummy",x-.54f,baseY,1.08f,1.25f);
@@ -255,6 +256,7 @@ namespace Jimi
                 }
             }
             CombatHud(w,h,style);
+            BattleHud(w,h,style);
             Label(32,h-43,"A D   MOVE      W / SPACE   JUMP x2      S   DROP");
             Label(478,h-43,$"{Binding(Keys.Foresight)}  FORESIGHT   {Binding(Keys.Sheathe)}  SHEATHE   {Binding(Keys.Guard)}  GUARD   {Binding(Keys.Dodge)}  ROLL");
             Label(w-334,h-43,"M   MAP     F12   DRILL    ESC   MENU");
@@ -286,13 +288,13 @@ namespace Jimi
                 string[] actions={"F2 Stats","F3 Input","F4 Shapes","F5 Reload","F6 Reset","F7 Half","F8 Quarter","F9 Pause","F10 Step"};
                 for(int i=0;i<actions.Length;i++)
                     if(!menu && GUI.Button(new Rect(w-320+i%2*144,296+i/2*36,136,32),actions[i])) Tool(i+2);
-                if(!menu && bird==null && GUI.Button(new Rect(w-176,440,136,32),dual?"Targets: 2":"Targets: 1"))
+                if(!menu && fight==null && bird==null && GUI.Button(new Rect(w-176,440,136,32),dual?"Targets: 2":"Targets: 1"))
                 {
                     dual=!dual;
                     ResetFight();
                     Notify("TARGETS CHANGED / RESET");
                 }
-                if(!menu && bird==null && GUI.Button(new Rect(w-320,476,136,30),"T1   /   "+firstMode+"   >"))
+                if(!menu && fight==null && bird==null && GUI.Button(new Rect(w-320,476,136,30),"T1   /   "+firstMode+"   >"))
                 {
                     firstMode=(TargetMode)(((int)firstMode+1)%4);
                     targets[0].Mode=firstMode;

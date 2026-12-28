@@ -17,7 +17,7 @@ namespace Jimi
         public Keys Pending;
         public int Buffered, Level, Hits;
         public float From, To, Angle, Spirit, Aim, Facing=1;
-        public bool Infinite,Success;
+        public bool Infinite,Success,Drinking;
         public long Total;
         public double FirstHitMs, LevelEndMs, BuffEndMs;
         public readonly Queue<string> History=new();
@@ -88,7 +88,7 @@ namespace Jimi
             while(Level>reservedLevels && now>=LevelEndMs) SetLevel(Level-1,LevelEndMs);
             while(regenMs>0 && regenMs<=now && regenMs<=BuffEndMs){Spirit=Math.Min(Rules.MaxSpirit,Spirit+2);regenMs+=500;}
             if(Infinite)Spirit=Rules.MaxSpirit;
-            Recognize(pressed,held,now,c,realMs??now);
+            if(Drinking)ClearIntent();else Recognize(pressed,held,now,c,realMs??now);
             if(Attack!=null && now>=EndMs && !(Id==13 && Marks.Count>0))
             {
                 Attack=null;Marks.Clear();Success=false;
